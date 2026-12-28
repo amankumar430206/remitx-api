@@ -61,6 +61,16 @@ export const updateTheme = async (req, res) => {
   res.json({ success: true, data });
 };
 
+export const uploadLogo = async (req, res) => {
+  const data = await service.setLogo(req.user.tenantId, req.file);
+  res.json({ success: true, data, requestId: req.id });
+};
+
+export const removeLogo = async (req, res) => {
+  const data = await service.removeLogo(req.user.tenantId);
+  res.json({ success: true, data, requestId: req.id });
+};
+
 // ─── Users ────────────────────────────────────────────────────────────────────
 
 export const inviteUser = async (req, res) => {

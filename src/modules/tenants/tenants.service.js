@@ -117,21 +117,22 @@ const rowHasCustomTheme = (row) =>
   !!(row && (row.primary_color || row.secondary_color || row.logo_url ||
              row.company_name  || row.font_family));
 
+// Fields a tenant has not set fall back to the platform's, one by one, so that
+// uploading only a logo does not discard the colours the tenant was inheriting.
+const INHERITED_FIELDS = ['primary_color', 'secondary_color', 'logo_url', 'company_name', 'font_family'];
+
 export const getTenantTheme = async (tenantId) => {
   const config = await repo.findThemeConfig(tenantId);
+  const globalConfig = await repo.findGlobalThemeConfig();
+  const hasCustomTheme = rowHasCustomTheme(config);
 
-  if (!rowHasCustomTheme(config)) {
-    // No custom branding — inherit from the global (platform) theme config
-    const globalConfig = await repo.findGlobalThemeConfig();
-    if (globalConfig) {
-      const { webhook_secret, ...safe } = globalConfig;
-      return { ...formatTheme(safe), hasCustomTheme: false };
-    }
-    return { ...formatTheme(DEFAULT_THEME), hasCustomTheme: false };
+  const row = hasCustomTheme ? { ...config } : { ...(globalConfig ?? DEFAULT_THEME) };
+  if (hasCustomTheme) {
+    for (const field of INHERITED_FIELDS) row[field] = config[field] || globalConfig?.[field] || null;
   }
 
-  const { webhook_secret, ...safeConfig } = config;
-  return { ...formatTheme(safeConfig), hasCustomTheme: true };
+  // formatTheme picks public fields only, so webhook_secret never leaves here
+  return { ...formatTheme(row), hasCustomTheme, hasOwnLogo: !!config?.logo_url };
 };
 
 // Returns the platform-wide default theme (the RemitX tenant's branding).
@@ -185,12 +186,13 @@ export const updateWebhookConfig = async (tenantId, { webhookUrl, webhookSecret,
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 const ALLOWED_FONTS = ['Inter', 'DM Sans', 'Geist', 'System UI', 'Roboto', 'Lato', 'Open Sans', 'Poppins', 'Montserrat'];
 
-// Validate and optionally validate logo URL (must be https or data: URI)
+// Hosted logo links must be https. Image data is only accepted through setLogo,
+// which checks its type and size.
 const isValidLogoUrl = (url) => {
   if (!url) return true;
   try {
     const parsed = new URL(url);
-    return parsed.protocol === 'https:' || parsed.protocol === 'data:';
+    return parsed.protocol === 'https:';
   } catch {
     return false;
   }
@@ -217,9 +219,35 @@ export const updateTheme = async (tenantId, { primaryColor, secondaryColor, comp
   if (fontFamily     !== undefined) data.font_family     = fontFamily;
   if (logoUrl        !== undefined) data.logo_url        = logoUrl;
 
-  const row = await repo.upsertThemeConfig(tenantId, data);
-  const { webhook_secret, ...safe } = row;
-  return formatTheme(safe);
+  await repo.upsertThemeConfig(tenantId, data);
+  return getTenantTheme(tenantId);
+};
+
+// ─── Logo ─────────────────────────────────────────────────────────────────────
+
+// Identified by leading bytes: the client's filename and Content-Type are not trusted.
+// PNG and JPEG only, the formats the PDF reports can draw.
+const LOGO_SIGNATURES = [
+  { mime: 'image/png',  bytes: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
+  { mime: 'image/jpeg', bytes: [0xff, 0xd8, 0xff] },
+];
+
+// Stored as a data: URI in logo_url, so it is served with the theme itself
+export const setLogo = async (tenantId, file) => {
+  if (!file) throw new AppError('VALIDATION_ERROR', 'A logo file is required', 400);
+
+  const type = LOGO_SIGNATURES.find(({ bytes }) => bytes.every((b, i) => file.buffer[i] === b));
+  if (!type) throw new AppError('VALIDATION_ERROR', 'Logo must be a PNG or JPEG image', 400);
+
+  await repo.upsertThemeConfig(tenantId, {
+    logo_url: `data:${type.mime};base64,${file.buffer.toString('base64')}`,
+  });
+  return getTenantTheme(tenantId);
+};
+
+export const removeLogo = async (tenantId) => {
+  await repo.upsertThemeConfig(tenantId, { logo_url: null });
+  return getTenantTheme(tenantId);
 };
 
 // ─── User management ──────────────────────────────────────────────────────────

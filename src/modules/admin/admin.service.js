@@ -10,7 +10,7 @@ import { writeAudit } from '../../shared/utils/audit.js';
 import { multiply, divide, isLessThan, isGreaterThan } from '../../shared/utils/money.js';
 import { creditAccount } from '../accounts/index.js';
 import { insertStatusHistory } from '../payments/index.js';
-import { seedRoleDefaults, getTenantTheme, getGlobalTheme, updateTheme, resetTenantTheme, reissueInvite } from '../tenants/index.js';
+import { seedRoleDefaults, getTenantTheme, getGlobalTheme, updateTheme, resetTenantTheme, setLogo, removeLogo, reissueInvite } from '../tenants/index.js';
 import { getKycDocumentFile } from '../compliance/index.js';
 import * as repo from './admin.repository.js';
 
@@ -398,6 +398,16 @@ export const updateClientTheme = async (tenantId, payload) => {
   const tenant = await repo.findTenantById(tenantId);
   if (!tenant) throw new AppError('NOT_FOUND', 'Tenant not found', 404);
   return updateTheme(tenantId, payload);
+};
+
+export const uploadClientLogo = async (tenantId, file) => {
+  await getTenant(tenantId);
+  return setLogo(tenantId, file);
+};
+
+export const removeClientLogo = async (tenantId) => {
+  await getTenant(tenantId);
+  return removeLogo(tenantId);
 };
 
 export const resetClientTheme = async (tenantId) => {

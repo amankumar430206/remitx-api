@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate } from '../../shared/middleware/authenticate.js';
 import { authorize } from '../../shared/middleware/authorize.js';
+import { logoUpload } from '../../shared/middleware/logoUpload.js';
 import * as ctrl from './tenants.controller.js';
 
 const router = Router();
@@ -8,6 +9,8 @@ const router = Router();
 router.get('/config', ctrl.getConfig);
 router.get('/theme',  ctrl.getTheme);
 router.put('/theme',  authenticate, authorize('admin:config'), ctrl.updateTheme);
+router.post('/theme/logo',   authenticate, authorize('admin:config'), logoUpload, ctrl.uploadLogo);
+router.delete('/theme/logo', authenticate, authorize('admin:config'), ctrl.removeLogo);
 router.get('/webhook-config', authenticate, authorize('admin:config'), ctrl.getWebhookConfig);
 router.put('/webhook-config', authenticate, authorize('admin:config'), ctrl.updateWebhookConfig);
 

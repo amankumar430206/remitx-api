@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate } from '../../shared/middleware/authenticate.js';
 import { authorize } from '../../shared/middleware/authorize.js';
+import { logoUpload } from '../../shared/middleware/logoUpload.js';
 import * as ctrl from './admin.controller.js';
 
 const router = Router();
@@ -59,6 +60,8 @@ router.get('/global-theme',                            authenticate, authorize('
 router.get('/tenants/:id/branding',                    authenticate, authorize('tenants:view'),   ctrl.getClientTheme);
 router.put('/tenants/:id/branding',                    authenticate, authorize('tenants:update'), ctrl.updateClientTheme);
 router.delete('/tenants/:id/branding',                 authenticate, authorize('tenants:update'), ctrl.resetClientTheme);
+router.post('/tenants/:id/branding/logo',              authenticate, authorize('tenants:update'), logoUpload, ctrl.uploadClientLogo);
+router.delete('/tenants/:id/branding/logo',            authenticate, authorize('tenants:update'), ctrl.removeClientLogo);
 
 // ─── Manual payment queue ─────────────────────────────────────────────────────
 router.get('/payments/manual-queue',                   authenticate, authorize('admin:*'),        ctrl.getManualQueue);

@@ -369,7 +369,7 @@ const brandingSchema = Joi.object({
   secondaryColor: Joi.string().pattern(/^#[0-9a-fA-F]{6}$/).optional(),
   companyName:    Joi.string().max(256).optional().allow('', null),
   fontFamily:     Joi.string().max(64).optional(),
-  logoUrl:        Joi.string().uri({ scheme: ['https', 'data'] }).optional().allow('', null),
+  logoUrl:        Joi.string().uri({ scheme: ['https'] }).optional().allow('', null),
 }).min(1);
 
 export const getGlobalTheme = async (req, res) => {
@@ -386,6 +386,16 @@ export const updateClientTheme = async (req, res) => {
   const { error, value } = brandingSchema.validate(req.body);
   if (error) return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: error.message } });
   const data = await service.updateClientTheme(req.params.id, value);
+  res.json({ success: true, data, requestId: req.id });
+};
+
+export const uploadClientLogo = async (req, res) => {
+  const data = await service.uploadClientLogo(req.params.id, req.file);
+  res.json({ success: true, data, requestId: req.id });
+};
+
+export const removeClientLogo = async (req, res) => {
+  const data = await service.removeClientLogo(req.params.id);
   res.json({ success: true, data, requestId: req.id });
 };
 
