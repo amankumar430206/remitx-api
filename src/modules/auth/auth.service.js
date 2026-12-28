@@ -51,24 +51,41 @@ const issueRefreshToken = async (userId, tenantId) => {
 };
 
 export const login = async ({ email, password, mfaCode, tenantId }) => {
-  const user = await repo.findUserByEmail(email, tenantId);
-  if (!user) {
+  const accounts = await repo.findAccountsByEmail(email, tenantId);
+  const matches = [];
+  for (const account of accounts) {
+    if (await bcrypt.compare(password, account.password_hash)) matches.push(account);
+  }
+  if (!matches.length) {
     throw new AppError('INVALID_CREDENTIALS', 'Invalid email or password', 401);
   }
 
-  const passwordMatch = await bcrypt.compare(password, user.password_hash);
-  if (!passwordMatch) {
-    throw new AppError('INVALID_CREDENTIALS', 'Invalid email or password', 401);
-  }
-
-  if (user.status !== 'active') {
+  const active = matches.filter((a) => a.status === 'active');
+  if (!active.length) {
     throw new AppError('UNAUTHORIZED', 'Account is not active', 401);
   }
+
+  const available = active.filter((a) => a.tenant_status === 'active');
+  if (!available.length) {
+    throw new AppError('TENANT_INACTIVE', 'Tenant is not active', 403);
+  }
+
+  // Same email and password in several workspaces. Only listed once the password is proven.
+  if (available.length > 1) {
+    throw new AppError(
+      'WORKSPACE_REQUIRED',
+      'Choose which workspace to open',
+      409,
+      available.map((a) => ({ slug: a.tenant_slug, name: a.tenant_name })),
+    );
+  }
+
+  const { tenant_slug: tenantSlug, tenant_name, tenant_status, ...user } = available[0];
 
   if (user.mfa_enabled) {
     if (!mfaCode) {
       const tempToken = jwt.sign(
-        { sub: user.id, tenantId, purpose: 'mfa_challenge' },
+        { sub: user.id, tenantId: user.tenant_id, purpose: 'mfa_challenge' },
         config.jwtPrivateKey,
         { algorithm: 'RS256', expiresIn: '5m' },
       );
@@ -86,13 +103,13 @@ export const login = async ({ email, password, mfaCode, tenantId }) => {
     }
   }
 
-  const permissions = await getUserPermissions(user.id, tenantId, user.role);
+  const permissions = await getUserPermissions(user.id, user.tenant_id, user.role);
   const accessToken = issueAccessToken(user, permissions);
-  const refreshToken = await issueRefreshToken(user.id, tenantId);
-  await repo.updateUserLastLogin(user.id, tenantId);
+  const refreshToken = await issueRefreshToken(user.id, user.tenant_id);
+  await repo.updateUserLastLogin(user.id, user.tenant_id);
 
   const { password_hash, mfa_secret, ...safeUser } = user;
-  return { accessToken, refreshToken, user: safeUser };
+  return { accessToken, refreshToken, user: safeUser, tenantSlug };
 };
 
 export const refresh = async (rawToken) => {
@@ -159,7 +176,7 @@ export const verifyMfa = async (userId, tenantId, code) => {
   return { success: true };
 };
 
-export const mfaChallenge = async ({ tempToken, code, tenantId }) => {
+export const mfaChallenge = async ({ tempToken, code }) => {
   let payload;
   try {
     payload = jwt.verify(tempToken, config.jwtPublicKey, { algorithms: ['RS256'] });
@@ -171,8 +188,14 @@ export const mfaChallenge = async ({ tempToken, code, tenantId }) => {
     throw new AppError('UNAUTHORIZED', 'Invalid token purpose', 401);
   }
 
-  const user = await repo.findUserById(payload.sub, tenantId);
-  if (!user) throw new AppError('NOT_FOUND', 'User not found', 404);
+  // The signed token says which workspace the password was checked against
+  const { tenantId } = payload;
+  const [user, tenant] = await Promise.all([
+    repo.findUserById(payload.sub, tenantId),
+    repo.findTenantById(tenantId),
+  ]);
+  if (!user || !tenant) throw new AppError('NOT_FOUND', 'User not found', 404);
+  if (tenant.status !== 'active') throw new AppError('TENANT_INACTIVE', 'Tenant is not active', 403);
 
   const valid = speakeasy.totp.verify({
     secret: user.mfa_secret,
@@ -188,18 +211,21 @@ export const mfaChallenge = async ({ tempToken, code, tenantId }) => {
   await repo.updateUserLastLogin(user.id, tenantId);
 
   const { password_hash, mfa_secret, ...safeUser } = user;
-  return { accessToken, refreshToken, user: safeUser };
+  return { accessToken, refreshToken, user: safeUser, tenantSlug: tenant.slug };
 };
 
 export const passwordResetRequest = async (email, tenantId) => {
-  const user = await repo.findUserByEmail(email, tenantId);
-  if (user) {
+  // One token per account: each workspace keeps its own password
+  const accounts = await repo.findAccountsByEmail(email, tenantId);
+  for (const user of accounts) {
     const token = randomToken(32);
     const hash = sha256(token);
     await redis.setex(`pwreset:${hash}`, 3600, user.id);
-    logger.info({ email, action: 'password_reset_requested' }, 'Password reset token generated (dev: check logs)');
+    logger.info({ userId: user.id, action: 'password_reset_requested' }, 'Password reset token generated (dev: check logs)');
     // In production: send email with reset link containing token
-    logger.info({ resetToken: token }, 'DEV ONLY: password reset token');
+    if (config.nodeEnv === 'development') {
+      logger.info({ resetToken: token }, 'DEV ONLY: password reset token');
+    }
   }
   return { success: true };
 };

@@ -1,7 +1,17 @@
 import db from '../../config/database.js';
 
-export const findUserByEmail = async (email, tenantId, trx = db) =>
-  trx('users').where({ email, tenant_id: tenantId }).first();
+// Signed-out lookup: the one place users are read without a tenant filter, because the email is
+// what tells us the tenant. An email can exist in several workspaces, so this returns every account.
+export const findAccountsByEmail = async (email, tenantId, trx = db) => {
+  const query = trx('users as u')
+    .join('tenants as t', 't.id', 'u.tenant_id')
+    .where('u.email', email)
+    .select('u.*', 't.slug as tenant_slug', 't.name as tenant_name', 't.status as tenant_status');
+  return tenantId ? query.where('u.tenant_id', tenantId) : query;
+};
+
+export const findTenantById = async (id, trx = db) =>
+  trx('tenants').where({ id }).first();
 
 export const findUserById = async (id, tenantId, trx = db) =>
   trx('users').where({ id, tenant_id: tenantId }).first();

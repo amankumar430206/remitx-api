@@ -43,7 +43,7 @@ export const mfaChallenge = async (req, res) => {
   const { error, value } = validators.mfaChallengeSchema.validate(req.body);
   if (error) throw error;
 
-  const result = await service.mfaChallenge({ ...value, tenantId: req.tenantId });
+  const result = await service.mfaChallenge(value);
   res.json({ success: true, data: result, requestId: req.id });
 };
 
