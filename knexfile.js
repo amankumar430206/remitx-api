@@ -14,7 +14,7 @@ export default {
   },
   test: {
     client: 'pg',
-    connection: process.env.POSTGRES_URL || 'postgresql://remitx:remitx_dev@localhost:5432/remitx_test',
+    connection: process.env.POSTGRES_URL || 'postgresql://remitx:remitx_dev@localhost:5433/remitx_test',
     migrations: {
       directory: './db/migrations',
       extension: 'js',

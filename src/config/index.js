@@ -25,7 +25,7 @@ export const config = {
   port: parseInt(process.env.PORT || '3000', 10),
   allowedOrigins: (process.env.ALLOWED_ORIGINS || 'http://localhost:5173').split(','),
 
-  postgresUrl: process.env.POSTGRES_URL || 'postgresql://remitx:remitx_dev@localhost:5432/remitx',
+  postgresUrl: process.env.POSTGRES_URL || 'postgresql://remitx:remitx_dev@localhost:5433/remitx',
 
   redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
 

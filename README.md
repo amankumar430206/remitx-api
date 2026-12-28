@@ -25,7 +25,7 @@ docker compose up -d
 
 | Service | Host | Credentials |
 |---------|------|-------------|
-| PostgreSQL 16 | `localhost:5432` | db: `remitx` · user: `remitx` · pass: `remitx_dev` |
+| PostgreSQL 16 | `localhost:5433` | db: `remitx` · user: `remitx` · pass: `remitx_dev` |
 | Redis 7 | `localhost:6379` | no password |
 
 ---
