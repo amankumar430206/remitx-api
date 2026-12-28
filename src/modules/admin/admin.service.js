@@ -10,7 +10,7 @@ import { writeAudit } from '../../shared/utils/audit.js';
 import { multiply, divide, isLessThan, isGreaterThan } from '../../shared/utils/money.js';
 import { creditAccount } from '../accounts/index.js';
 import { insertStatusHistory } from '../payments/index.js';
-import { seedRoleDefaults, getTenantTheme, getGlobalTheme, updateTheme, resetTenantTheme } from '../tenants/index.js';
+import { seedRoleDefaults, getTenantTheme, getGlobalTheme, updateTheme, resetTenantTheme, reissueInvite } from '../tenants/index.js';
 import { getKycDocumentFile } from '../compliance/index.js';
 import * as repo from './admin.repository.js';
 
@@ -76,6 +76,11 @@ export const updateTenantStatus = async (id, status, actorId, req) => {
 export const listTenantUsers = async (id) => {
   await getTenant(id); // ensure exists
   return repo.listTenantUsers(id);
+};
+
+export const reissueTenantInvite = async (tenantId, userId, actorId, req) => {
+  await getTenant(tenantId);
+  return reissueInvite(userId, tenantId, actorId, req);
 };
 
 export const listTenantBeneficiaries = async (tenantId) => {

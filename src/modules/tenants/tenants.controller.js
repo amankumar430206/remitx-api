@@ -70,6 +70,11 @@ export const inviteUser = async (req, res) => {
   res.status(201).json({ success: true, data: result });
 };
 
+export const reissueInvite = async (req, res) => {
+  const data = await service.reissueInvite(req.params.id, req.user.tenantId, req.user.sub, req);
+  res.json({ success: true, data });
+};
+
 export const listUsers = async (req, res) => {
   const data = await service.listUsers(req.user.tenantId);
   res.json({ success: true, data });

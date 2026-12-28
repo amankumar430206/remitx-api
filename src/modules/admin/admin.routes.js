@@ -19,6 +19,7 @@ router.put('/tenants/:id/status',                      authenticate, authorize('
 router.get('/tenants/:id/provider-config',             authenticate, authorize('tenants:view'),   ctrl.getProviderConfig);
 router.put('/tenants/:id/provider-config',             authenticate, authorize('tenants:update'), ctrl.updateProviderConfig);
 router.get('/tenants/:id/users',                       authenticate, authorize('tenants:view'),   ctrl.listTenantUsers);
+router.post('/tenants/:id/users/:userId/invite-link',   authenticate, authorize('tenants:update'), ctrl.reissueTenantInvite);
 router.get('/tenants/:id/contact',                     authenticate, authorize('tenants:view'),   ctrl.getTenantContact);
 router.get('/tenants/:id/beneficiaries',               authenticate, authorize('tenants:view'),   ctrl.listTenantBeneficiaries);
 router.get('/tenants/:id/accounts',                    authenticate, authorize('tenants:view'),   ctrl.listTenantAccounts);

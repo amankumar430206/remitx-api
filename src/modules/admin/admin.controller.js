@@ -147,6 +147,11 @@ export const listTenantUsers = async (req, res) => {
   res.json({ success: true, data });
 };
 
+export const reissueTenantInvite = async (req, res) => {
+  const data = await service.reissueTenantInvite(req.params.id, req.params.userId, req.user.sub, req);
+  res.json({ success: true, data });
+};
+
 export const listTenantBeneficiaries = async (req, res) => {
   const data = await service.listTenantBeneficiaries(req.params.id);
   res.json({ success: true, data });

@@ -278,7 +278,11 @@ export const acceptInvite = async ({ token, password, firstName, lastName, phone
       updated_at: new Date(),
     };
     if (phone) updates.phone = phone;
-    await trx('users').where({ id: userId }).update(updates);
+    // A user can hold several live links; only the first one used may set the password.
+    const updated = await trx('users').where({ id: userId, status: 'invited' }).update(updates);
+    if (!updated) {
+      throw new AppError('INVITE_EXPIRED', 'This invite has already been used', 401);
+    }
     await repo.addPasswordHistory(userId, newHash, trx);
     user = await trx('users').where({ id: userId }).first();
   });

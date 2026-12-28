@@ -15,6 +15,7 @@ router.put('/webhook-config', authenticate, authorize('admin:config'), ctrl.upda
 router.post('/users/invite', authenticate, authorize('users:*'), ctrl.inviteUser);
 router.get('/users',         authenticate, authorize('users:*'), ctrl.listUsers);
 router.get('/users/:id',     authenticate, authorize('users:*'), ctrl.getUserById);
+router.post('/users/:id/invite-link', authenticate, authorize('users:*'), ctrl.reissueInvite);
 router.put('/users/:id/status',      authenticate, authorize('users:*'), ctrl.updateUserStatus);
 router.put('/users/:id/permissions', authenticate, authorize('users:*'), ctrl.updateUserPermissions);
 

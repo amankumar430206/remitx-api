@@ -257,6 +257,23 @@ export const inviteUser = async (tenantId, { email, role, firstName, lastName })
   return { user: safe, inviteToken: token };
 };
 
+// The original token cannot be looked up by user, so sharing again issues a new one.
+export const reissueInvite = async (userId, tenantId, actorId, req) => {
+  const user = await repo.findUserById(userId, tenantId);
+  if (!user) throw new AppError('NOT_FOUND', 'User not found', 404);
+  if (user.status !== 'invited') {
+    throw new AppError('CONFLICT', 'This user has already accepted their invite', 409);
+  }
+
+  const tenant = await db('tenants').where({ id: tenantId }).first();
+  const inviteToken = randomBytes(32).toString('hex');
+  await redis.setex(`invite:${inviteToken}`, 72 * 3600, user.id);
+
+  writeAudit({ tenantId, actorId, action: 'user.invite_reissued', resourceType: 'user', resourceId: user.id, req });
+
+  return { inviteToken, tenantSlug: tenant.slug, email: user.email };
+};
+
 export const listUsers = async (tenantId) => repo.listUsers(tenantId);
 
 export const getUserById = async (id, tenantId) => {
