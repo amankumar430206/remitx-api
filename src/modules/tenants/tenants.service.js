@@ -28,8 +28,8 @@ const DEFAULT_THEME = {
 //   user         → regular client user
 // Everything else (maker, checker, sub-client roles) is an optional TEMPLATE that
 // a super admin or client admin can instantiate on demand from the UI.
-const NAV_ALL  = ['fx_rates:view', 'network:view', 'kyc:view', 'assistant:view'];
-const NAV_USER = ['fx_rates:view', 'network:view', 'kyc:view', 'assistant:view'];
+const NAV_ALL  = ['fx_rates:view', 'kyc:view', 'assistant:view'];
+const NAV_USER = ['fx_rates:view', 'kyc:view', 'assistant:view'];
 
 export const CORE_ROLES = {
   client_admin: {

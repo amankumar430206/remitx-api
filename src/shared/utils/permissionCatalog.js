@@ -106,7 +106,6 @@ export const PERMISSION_CATALOG = [
     label: 'Sidebar Navigation',
     permissions: [
       { key: 'fx_rates:view',  label: 'View FX Rates page' },
-      { key: 'network:view',   label: 'View Network page' },
       { key: 'kyc:view',       label: 'View KYC page' },
       { key: 'assistant:view', label: 'View AI Assistant page' },
     ],

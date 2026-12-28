@@ -2,7 +2,7 @@
 // (super_admin → client_admin → user) plus the optional template roles
 // (maker, checker, sub-client*) the demo accounts use. New tenants provisioned
 // via seedRoleDefaults() get only the core hierarchy.
-const NAV = ['fx_rates:view', 'network:view', 'kyc:view', 'assistant:view'];
+const NAV = ['fx_rates:view', 'kyc:view', 'assistant:view'];
 
 const ROLE_DEFAULTS = {
   client_admin:    { name: 'Client Admin',    permissions: ['payments:*', 'beneficiaries:*', 'accounts:*', 'users:*', 'subclients:*', 'reports:*', 'admin:config', 'fees:view', ...NAV] },
