@@ -1,6 +1,6 @@
 import Joi from 'joi';
 
-const SUPPORTED_CURRENCIES = ['USD', 'EUR', 'GBP', 'INR', 'AED', 'SGD', 'CAD', 'AUD', 'JPY', 'CNY', 'CHF', 'NZD'];
+export const SUPPORTED_CURRENCIES = ['USD', 'EUR', 'GBP', 'INR', 'AED', 'SGD', 'CAD', 'AUD', 'JPY', 'CNY', 'CHF', 'NZD'];
 
 export const provisionAccountSchema = Joi.object({
   currency: Joi.string().length(3).uppercase().valid(...SUPPORTED_CURRENCIES).required(),

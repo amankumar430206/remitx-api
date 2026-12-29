@@ -20,6 +20,9 @@ const EVENTS = {
   'payment.manual_pending':    { channels: ['email', 'inapp'], roles: ['super_admin'],   title: 'Payment Pending Manual Review' },
   'payment.compliance_flagged':          { channels: ['email', 'inapp'], roles: ['super_admin'],   title: 'Payment Flagged for Compliance' },
   'scheduled_payment.insufficient_funds':{ channels: ['email', 'inapp'], roles: ['self'],           title: 'Scheduled Payment — Insufficient Funds' },
+  'account_request.submitted':           { channels: ['email', 'inapp'], roles: ['super_admin'],   title: 'Account Payment to Verify' },
+  'account_request.approved':            { channels: ['email', 'inapp'], roles: ['self'],           title: 'Account Opened' },
+  'account_request.rejected':            { channels: ['email', 'inapp'], roles: ['self'],           title: 'Account Payment Rejected' },
   'kyc.submitted':                       { channels: ['email', 'inapp'], roles: ['super_admin', 'client_admin'], title: 'New KYC Application' },
   'kyc.approved':              { channels: ['email', 'inapp'], roles: ['self'],           title: 'KYC Approved' },
   'kyc.rejected':              { channels: ['email', 'inapp', 'sms'], roles: ['self'],   title: 'KYC Rejected' },
@@ -40,6 +43,9 @@ const buildBody = (eventType, payload) => {
       const amt  = payload.amount ? `${parseFloat(payload.amount).toFixed(2)} ${payload.currency}` : 'your scheduled payment';
       return `Your scheduled payment of ${amt} is due in ${days} day${days !== 1 ? 's' : ''} but your account balance is insufficient. Please fund your account or cancel the payment.`;
     }
+    case 'account_request.submitted': return `A payment receipt for account request ${ref} is waiting to be verified.`;
+    case 'account_request.approved':  return `Your payment was confirmed and your ${payload.currency} account is open.`;
+    case 'account_request.rejected':  return `Your payment for account request ${ref} could not be confirmed. ${payload.reason ? `Reason: ${payload.reason}` : ''}`;
     case 'kyc.submitted':             return 'A new KYC application has been submitted and requires review.';
     case 'kyc.approved':              return 'Your identity verification has been approved. You can now send payments.';
     case 'kyc.rejected':              return `Your identity verification was rejected. ${payload.reason ? `Reason: ${payload.reason}` : 'Please resubmit your documents.'}`;

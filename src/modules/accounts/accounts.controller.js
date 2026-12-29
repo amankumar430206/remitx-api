@@ -2,11 +2,13 @@ import * as service from './accounts.service.js';
 import * as validators from './accounts.validators.js';
 import { getSubtreeUserIds } from '../../shared/utils/subtree.js';
 import { resolveFeeByCategory } from '../admin/index.js';
+import { assertNoFeeDue } from '../accountRequests/index.js';
 
 const ADMIN_ROLES = new Set(['super_admin', 'client_admin']);
 
 export const provision = async (req, res) => {
   const payload = await validators.provisionAccountSchema.validateAsync(req.body, { abortEarly: false });
+  await assertNoFeeDue(req.user.sub, req.tenantId, payload.currency);
   const account = await service.provisionAccount({
     currency: payload.currency,
     label:    payload.label || null,

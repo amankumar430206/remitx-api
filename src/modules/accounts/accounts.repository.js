@@ -8,6 +8,9 @@ export const createAccount = async (data, trx = db) => {
 export const findAccountById = async (id, tenantId, trx = db) =>
   trx('accounts').where({ id, tenant_id: tenantId, status: 'active' }).first();
 
+export const findAccountsByUser = async (userId, tenantId, trx = db) =>
+  trx('accounts').where({ user_id: userId, tenant_id: tenantId, status: 'active' });
+
 export const findAccountByCurrency = async (userId, tenantId, currency, trx = db) =>
   trx('accounts').where({ user_id: userId, tenant_id: tenantId, currency, status: 'active' }).first();
 

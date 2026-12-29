@@ -46,6 +46,13 @@ export const PERMISSION_CATALOG = [
     ],
   },
   {
+    domain: 'account_requests',
+    label: 'Account Requests',
+    permissions: [
+      { key: 'account_requests:review', label: 'Verify account fee payments' },
+    ],
+  },
+  {
     domain: 'reports',
     label: 'Reports',
     permissions: [
