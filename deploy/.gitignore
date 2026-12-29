@@ -1,3 +1,4 @@
 .env.prod
 keys/
 backups/
+backup.env

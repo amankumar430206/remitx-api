@@ -8,4 +8,5 @@ keys
 deploy/.env.prod
 deploy/keys
 deploy/backups
+deploy/backup.env
 .git

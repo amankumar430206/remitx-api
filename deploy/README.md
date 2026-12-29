@@ -76,7 +76,7 @@ sudo certbot --nginx -d YOUR.DOMAIN
 
 | Task | Command (from `remitx-api/`) |
 |---|---|
-| Update | pull both repos, then `dc up -d --build` |
+| Update | `bash deploy/redeploy.sh` |
 | Logs | `dc logs -f api` |
 | Restart the API | `dc restart api` |
 | Stop (keeps data) | `dc down` |
@@ -84,7 +84,8 @@ sudo certbot --nginx -d YOUR.DOMAIN
 
 `dc down -v` **deletes the database and uploads**.
 
-Nightly backup (`crontab -e`): `0 1 * * * cd /path/to/remitx-api && bash deploy/backup.sh`
+Nightly backup: `bash deploy/install-cron.sh`. Restore: `bash deploy/restore.sh <db.dump> [uploads.tar.gz]`.
+For Oracle Cloud (ARM64) and off-server copies, see [ORACLE.md](ORACLE.md).
 
 ## Demo limits
 
