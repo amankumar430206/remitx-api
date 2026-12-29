@@ -299,7 +299,17 @@ export const acceptInvite = async ({ token, password, firstName, lastName, phone
   return { accessToken, refreshToken, user: safeUser };
 };
 
+export const getSignupStatus = () => ({ enabled: config.publicSignupEnabled });
+
+const assertSignupOpen = () => {
+  if (!getSignupStatus().enabled) {
+    throw new AppError('SIGNUP_DISABLED', 'Public signup is not available', 403);
+  }
+};
+
 export const register = async ({ slug, companyName, email, password, firstName, lastName, phone }) => {
+  assertSignupOpen();
+
   const existingTenant = RESERVED_SLUGS.has(slug) || await db('tenants').where({ slug }).first();
   if (existingTenant) {
     throw new AppError('CONFLICT', 'This workspace ID is already taken', 409);

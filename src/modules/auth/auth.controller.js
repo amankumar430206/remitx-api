@@ -71,6 +71,10 @@ export const acceptInvite = async (req, res) => {
   res.json({ success: true, data: result, requestId: req.id });
 };
 
+export const signupStatus = async (req, res) => {
+  res.json({ success: true, data: service.getSignupStatus(), requestId: req.id });
+};
+
 export const register = async (req, res) => {
   const { error, value } = validators.registerSchema.validate(req.body);
   if (error) throw error;

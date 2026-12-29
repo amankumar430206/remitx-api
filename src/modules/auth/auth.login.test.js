@@ -19,6 +19,7 @@ jest.unstable_mockModule('../tenants/index.js', () => ({ seedRoleDefaults: jest.
 jest.unstable_mockModule('./auth.repository.js', () => repo);
 
 const { login, mfaChallenge, passwordResetRequest, register } = await import('./auth.service.js');
+const { config } = await import('../../config/index.js');
 const { tenantResolver } = await import('../../shared/middleware/tenantResolver.js');
 
 const PASSWORD = 'Correct@Pass123';
@@ -104,6 +105,12 @@ describe('login by email', () => {
 });
 
 describe('signup', () => {
+  test('can be switched off', async () => {
+    config.publicSignupEnabled = false;
+    await expect(register({ slug: 'acme' })).rejects.toMatchObject({ code: 'SIGNUP_DISABLED', statusCode: 403 });
+    config.publicSignupEnabled = true;
+  });
+
   test('reserved workspace IDs are refused', async () => {
     for (const slug of ['admin', 'api', 'www', 'remitx']) {
       await expect(register({ slug })).rejects.toMatchObject({ code: 'CONFLICT' });

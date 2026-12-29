@@ -25,6 +25,7 @@ DEFAULT_PROVIDER=manual
 LOG_LEVEL=info
 
 # Optional: email (leave blank for no real mail)
+PUBLIC_SIGNUP_ENABLED=true
 SMTP_HOST=
 SMTP_PORT=587
 SMTP_USER=

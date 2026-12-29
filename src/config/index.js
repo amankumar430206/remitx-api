@@ -48,6 +48,9 @@ export const config = {
 
   logLevel: process.env.LOG_LEVEL || 'info',
 
+  // Set to 'false' on invite-only installs
+  publicSignupEnabled: process.env.PUBLIC_SIGNUP_ENABLED !== 'false',
+
   smtpHost: process.env.SMTP_HOST || '',
   smtpPort: parseInt(process.env.SMTP_PORT || '587', 10),
   smtpUser: process.env.SMTP_USER || '',
