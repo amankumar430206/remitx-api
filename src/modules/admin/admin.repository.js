@@ -67,7 +67,8 @@ export const listTenantAccounts = async (tenantId, trx = db) =>
     .select(
       'a.*',
       trx.raw(`COALESCE(
-        (SELECT running_balance FROM ledger_entries WHERE account_id = a.id ORDER BY created_at DESC LIMIT 1),
+        (SELECT balance_after FROM ledger_entries
+          WHERE account_id = a.id AND tenant_id = a.tenant_id ORDER BY created_at DESC LIMIT 1),
         0
       ) AS balance`),
     )
