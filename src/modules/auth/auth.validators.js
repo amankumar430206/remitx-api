@@ -45,8 +45,8 @@ export const inviteAcceptSchema = Joi.object({
 });
 
 export const registerSchema = Joi.object({
-  slug: Joi.string().lowercase().pattern(/^[a-z0-9-]+$/).min(3).max(64).required()
-    .messages({ 'string.pattern.base': 'Slug may only contain lowercase letters, numbers and hyphens' }),
+  slug: Joi.string().lowercase().pattern(/^[a-z0-9-]+$/).min(3).max(64).required().label('Workspace ID')
+    .messages({ 'string.pattern.base': 'Workspace ID may only contain lowercase letters, numbers and hyphens' }),
   companyName: Joi.string().min(2).max(256).required(),
   email: Joi.string().email().required(),
   password: passwordStrength,

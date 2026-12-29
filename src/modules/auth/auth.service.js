@@ -301,7 +301,7 @@ export const acceptInvite = async ({ token, password, firstName, lastName, phone
 export const register = async ({ slug, companyName, email, password, firstName, lastName, phone }) => {
   const existingTenant = await db('tenants').where({ slug }).first();
   if (existingTenant) {
-    throw new AppError('CONFLICT', 'This workspace name is already taken', 409);
+    throw new AppError('CONFLICT', 'This workspace ID is already taken', 409);
   }
 
   const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);

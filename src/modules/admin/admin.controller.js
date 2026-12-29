@@ -5,7 +5,7 @@ import * as service from './admin.service.js';
 import { submitPaymentOnBehalf } from '../payments/index.js';
 
 const createTenantSchema = Joi.object({
-  slug: Joi.string().pattern(/^[a-z0-9-]+$/).min(2).max(64).required(),
+  slug: Joi.string().pattern(/^[a-z0-9-]+$/).min(2).max(64).required().label('Workspace ID'),
   name: Joi.string().max(256).required(),
   adminEmail: Joi.string().email().required(),
 });
