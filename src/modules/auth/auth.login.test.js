@@ -18,7 +18,7 @@ jest.unstable_mockModule('../../config/redis.js', () => ({ default: redis }));
 jest.unstable_mockModule('../tenants/index.js', () => ({ seedRoleDefaults: jest.fn() }));
 jest.unstable_mockModule('./auth.repository.js', () => repo);
 
-const { login, mfaChallenge, passwordResetRequest } = await import('./auth.service.js');
+const { login, mfaChallenge, passwordResetRequest, register } = await import('./auth.service.js');
 const { tenantResolver } = await import('../../shared/middleware/tenantResolver.js');
 
 const PASSWORD = 'Correct@Pass123';
@@ -100,6 +100,14 @@ describe('login by email', () => {
     repo.findAccountsByEmail.mockResolvedValue([account(1), account(2)]);
     await passwordResetRequest(email);
     expect(redis.setex.mock.calls.map((c) => c[2])).toEqual(['user-1', 'user-2']);
+  });
+});
+
+describe('signup', () => {
+  test('reserved workspace IDs are refused', async () => {
+    for (const slug of ['admin', 'api', 'www', 'remitx']) {
+      await expect(register({ slug })).rejects.toMatchObject({ code: 'CONFLICT' });
+    }
   });
 });
 

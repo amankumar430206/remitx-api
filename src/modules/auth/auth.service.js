@@ -9,6 +9,7 @@ import { AppError } from '../../shared/errors/AppError.js';
 import { sha256, randomToken } from '../../shared/utils/crypto.js';
 import { logger } from '../../shared/utils/logger.js';
 import * as repo from './auth.repository.js';
+import { RESERVED_SLUGS } from './reservedSlugs.js';
 import { seedRoleDefaults } from '../tenants/index.js';
 
 const BCRYPT_ROUNDS = 12;
@@ -299,7 +300,7 @@ export const acceptInvite = async ({ token, password, firstName, lastName, phone
 };
 
 export const register = async ({ slug, companyName, email, password, firstName, lastName, phone }) => {
-  const existingTenant = await db('tenants').where({ slug }).first();
+  const existingTenant = RESERVED_SLUGS.has(slug) || await db('tenants').where({ slug }).first();
   if (existingTenant) {
     throw new AppError('CONFLICT', 'This workspace ID is already taken', 409);
   }
