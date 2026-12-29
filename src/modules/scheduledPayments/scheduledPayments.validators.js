@@ -14,7 +14,10 @@ export const createScheduledPaymentSchema = Joi.object({
   frequency:      Joi.string().valid(...FREQUENCIES).required(),
   scheduledFor:   Joi.date().iso().greater('now').required(),
   endDate:        Joi.date().iso().greater(Joi.ref('scheduledFor')).optional().allow(null)
-    .when('frequency', { is: 'once', then: Joi.forbidden() }),
+    // A one-time schedule has no end date; clients may still send null
+    .when('frequency', { is: 'once', then: Joi.valid(null) }),
+  // The draft this schedule was filled in as, if any
+  draftId:        Joi.string().uuid().optional(),
 });
 
 export const updateScheduledPaymentSchema = Joi.object({

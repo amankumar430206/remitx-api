@@ -291,14 +291,16 @@ export const cancelPayment = async (paymentId, tenantId, userId, req) => {
 
 // ─── Submit on behalf (admin) ─────────────────────────────────────────────────
 
-export const submitPaymentOnBehalf = async (targetUserId, { beneficiaryId, accountId, from, to, amount, purposeCode, note }, actorId, req) => {
+export const submitPaymentOnBehalf = async (targetUserId, { beneficiaryId, accountId, from, to, amount, purposeCode, note, draftId }, actorId, req) => {
   const targetUser = await db('users').where({ id: targetUserId }).first();
   if (!targetUser) throw new AppError('NOT_FOUND', 'Target user not found', 404);
+
+  if (draftId && (await repo.findDraft(draftId, req.tenantId, actorId))?.sent_at) throw alreadySent();
 
   // Lock FX quote scoped to the target tenant — consumeFxQuote enforces tenantId match
   const quote = await lockQuote(targetUser.tenant_id, from.toUpperCase(), to.toUpperCase(), String(amount));
 
-  const idempotencyKey = `admin-onbehalf-${actorId}-${Date.now()}`;
+  const idempotencyKey = draftId ?? `admin-onbehalf-${actorId}-${Date.now()}`;
   const payment = await submitPayment(
     { beneficiaryId, accountId, quoteId: quote.quoteId, purposeCode, note },
     targetUser.id,
@@ -306,6 +308,8 @@ export const submitPaymentOnBehalf = async (targetUserId, { beneficiaryId, accou
     idempotencyKey,
     req,
   );
+
+  if (draftId) await repo.closeDraft({ id: draftId, tenantId: req.tenantId, userId: actorId, kind: 'on_behalf' });
 
   writeAudit({ tenantId: targetUser.tenant_id, actorId, action: 'payment.created_on_behalf', resourceType: 'payment', resourceId: payment.id, req });
   return { payment, createdFor: { id: targetUser.id, email: targetUser.email } };
@@ -347,18 +351,33 @@ export const listDrafts = async (tenantId, userId) => repo.listDrafts(tenantId, 
 
 export const getDraft = async (id, tenantId, userId) => {
   const draft = await repo.findDraft(id, tenantId, userId);
-  if (!draft) throw new AppError('NOT_FOUND', 'Draft not found', 404);
+  if (!draft || draft.sent_at) throw new AppError('NOT_FOUND', 'Draft not found', 404);
   return draft;
 };
 
-export const saveDraft = async (id, { step, data }, tenantId, userId) => {
-  // A late auto-save must not bring back a draft that has already been sent
-  if (await repo.findByIdempotencyKey(tenantId, id)) {
-    throw new AppError('CONFLICT', 'This draft has already been sent', 409);
+const alreadySent = () => new AppError('CONFLICT', 'This draft has already been sent', 409);
+
+export const saveDraft = async (id, { kind, step, data }, tenantId, { sub: userId, permissions = [] }) => {
+  if (kind === 'on_behalf' && !permissions.some((p) => p === '*:*' || p === 'admin:*')) {
+    throw new AppError('FORBIDDEN', 'Missing permission: admin:*', 403);
   }
-  const draft = await repo.upsertDraft({ id, tenantId, userId, step, data });
-  if (!draft) throw new AppError('NOT_FOUND', 'Draft not found', 404);
-  return draft;
+  // A late auto-save must not bring back a draft that has already been sent
+  if (kind === 'send' && await repo.findByIdempotencyKey(tenantId, id)) throw alreadySent();
+
+  const draft = await repo.upsertDraft({ id, tenantId, userId, kind, step, data });
+  if (draft) return draft;
+
+  const existing = await repo.findDraft(id, tenantId, userId);
+  if (existing?.sent_at) throw alreadySent();
+  throw new AppError('NOT_FOUND', 'Draft not found', 404);
+};
+
+/**
+ * Closes the draft behind a scheduled or on-behalf payment. Call it in the transaction that
+ * creates the record: a second submit of the same draft then fails instead of duplicating it.
+ */
+export const consumeDraft = async (draft, trx) => {
+  if (!await repo.closeDraft(draft, trx)) throw alreadySent();
 };
 
 export const deleteDraft = async (id, tenantId, userId) => {

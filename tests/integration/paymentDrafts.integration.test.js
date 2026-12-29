@@ -4,6 +4,7 @@ import app from '../../src/app.js';
 import db from '../../src/config/database.js';
 import redis from '../../src/config/redis.js';
 import { creditAccount } from '../../src/modules/accounts/index.js';
+import { saveDraft } from '../../src/modules/payments/payments.service.js';
 
 // Cleans up only the rows it creates
 
@@ -11,6 +12,7 @@ const TENANT_HEADER = { 'X-Tenant-Slug': 'remitx' };
 
 let token;
 let tenantId;
+let userId;
 let accountId;
 let beneficiaryId;
 const draftIds = [];
@@ -40,9 +42,11 @@ beforeAll(async () => {
   token = login.body.data.accessToken;
   tenantId = login.body.data.user.tenant_id;
 
+  userId = login.body.data.user.id;
+
   accountId = uuidv4();
   await db('accounts').insert({
-    id: accountId, tenant_id: tenantId, user_id: login.body.data.user.id,
+    id: accountId, tenant_id: tenantId, user_id: userId,
     currency: 'USD', account_number: `DRAFT-${accountId.slice(0, 8)}`, status: 'active',
   });
   await db.transaction(async (trx) => {
@@ -60,6 +64,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await db('payment_drafts').whereIn('id', draftIds).delete();
+  await db('scheduled_payments').where({ tenant_id: tenantId, account_id: accountId }).delete();
   await db.destroy();
   await redis.quit();
 });
@@ -136,5 +141,59 @@ describe('/api/v1/payments/drafts', () => {
 
     expect((await api('get', `/payments/drafts/${id}`)).status).toBe(404);
     expect((await api('put', `/payments/drafts/${id}`).send(draft())).status).toBe(409);
+  });
+
+  test('keeps a half-filled scheduled payment and creates only one schedule from it', async () => {
+    const id = newDraftId();
+    const saved = await api('put', `/payments/drafts/${id}`)
+      .send({ kind: 'scheduled', step: 1, data: { sourceAmount: '5', frequency: 'weekly' } });
+    expect(saved.status).toBe(200);
+    expect(saved.body.data).toMatchObject({ kind: 'scheduled', data: { sourceAmount: '5' } });
+
+    // A draft stays the kind it was started as
+    expect((await api('put', `/payments/drafts/${id}`).send(draft())).status).toBe(404);
+
+    const body = {
+      beneficiaryId, accountId, sourceCurrency: 'USD', destCurrency: 'GBP', sourceAmount: 5,
+      purposeCode: 'TRADE', frequency: 'once', endDate: null, draftId: id,
+      scheduledFor: new Date(Date.now() + 86_400_000).toISOString(),
+    };
+    expect((await api('post', '/scheduled-payments').send(body)).status).toBe(201);
+    expect((await api('post', '/scheduled-payments').send(body)).status).toBe(409);
+
+    expect(await db('scheduled_payments').where({ tenant_id: tenantId, account_id: accountId })).toHaveLength(1);
+    expect((await api('get', `/payments/drafts/${id}`)).status).toBe(404);
+    expect((await api('put', `/payments/drafts/${id}`)
+      .send({ kind: 'scheduled', step: 1, data: { sourceAmount: '6' } })).status).toBe(409);
+    expect((await api('get', '/payments/drafts')).body.data.map((d) => d.id)).not.toContain(id);
+  });
+
+  test('keeps a pay-on-behalf draft and sends it only once', async () => {
+    const id = newDraftId();
+    const data = { targetTenantId: tenantId, targetUserId: userId, userName: 'Target', sourceAmount: '15' };
+
+    const missingPayee = await api('put', `/payments/drafts/${id}`)
+      .send({ kind: 'on_behalf', step: 2, data: { sourceAmount: '15' } });
+    expect(missingPayee.status).toBe(400);
+    await expect(saveDraft(id, { kind: 'on_behalf', step: 2, data }, tenantId, { sub: userId, permissions: ['payments:create'] }))
+      .rejects.toMatchObject({ code: 'FORBIDDEN' });
+
+    expect((await api('put', `/payments/drafts/${id}`).send({ kind: 'on_behalf', step: 2, data })).status).toBe(200);
+
+    // The amount step of the form lists the client's accounts with their balances
+    const accounts = await api('get', `/admin/tenants/${tenantId}/accounts`);
+    expect(accounts.status).toBe(200);
+    expect(accounts.body.data.find((a) => a.id === accountId).balance).toBeDefined();
+
+    const body = {
+      targetUserId: userId, beneficiaryId, accountId, from: 'USD', to: 'GBP',
+      amount: 15, purposeCode: 'TRADE', draftId: id,
+    };
+    expect((await api('post', '/admin/payments/on-behalf').send(body)).status).toBe(201);
+    expect((await api('post', '/admin/payments/on-behalf').send(body)).status).toBe(409);
+
+    expect(await db('payments').where({ tenant_id: tenantId, idempotency_key: id })).toHaveLength(1);
+    expect((await api('get', `/payments/drafts/${id}`)).status).toBe(404);
+    expect((await api('put', `/payments/drafts/${id}`).send({ kind: 'on_behalf', step: 2, data })).status).toBe(409);
   });
 });

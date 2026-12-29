@@ -110,7 +110,7 @@ export const getDraft = async (req, res) => {
 
 export const saveDraft = async (req, res) => {
   const payload = await saveDraftSchema.validateAsync(req.body, { abortEarly: false });
-  const data = await service.saveDraft(req.params.id, payload, req.tenantId, req.user.sub);
+  const data = await service.saveDraft(req.params.id, payload, req.tenantId, req.user);
   res.json({ success: true, data, requestId: req.id });
 };
 

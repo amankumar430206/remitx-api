@@ -313,6 +313,7 @@ const onBehalfPaymentSchema = Joi.object({
   amount:        Joi.number().positive().required(),
   purposeCode:   Joi.string().valid('TRADE', 'SUPPLIER', 'SALARY', 'SERVICES', 'CONTRACTOR', 'OTHER').required(),
   note:          Joi.string().max(1024).optional().allow('', null),
+  draftId:       UUID.optional(),
 });
 
 export const createPaymentOnBehalf = async (req, res) => {

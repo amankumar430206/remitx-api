@@ -132,23 +132,43 @@ export const resolveApprovalRule = async (amount, tenantId, trx = db) => {
 // Private to the person who started them: every query filters by tenant and user.
 
 export const listDrafts = async (tenantId, userId, trx = db) =>
-  trx('payment_drafts').where({ tenant_id: tenantId, user_id: userId }).orderBy('updated_at', 'desc');
+  trx('payment_drafts')
+    .where({ tenant_id: tenantId, user_id: userId })
+    .whereNull('sent_at')
+    .orderBy('updated_at', 'desc');
 
 export const findDraft = async (id, tenantId, userId, trx = db) =>
   trx('payment_drafts').where({ id, tenant_id: tenantId, user_id: userId }).first();
 
-/** Creates or updates a draft. Returns undefined when the id belongs to someone else. */
-export const upsertDraft = async ({ id, tenantId, userId, step, data }, trx = db) => {
+/** Creates or updates a draft. Returns undefined when the id is not open to this user and kind. */
+export const upsertDraft = async ({ id, tenantId, userId, kind, step, data }, trx = db) => {
   const table = 'payment_drafts';
   const [row] = await trx(table)
-    .insert({ id, tenant_id: tenantId, user_id: userId, step, data })
+    .insert({ id, tenant_id: tenantId, user_id: userId, kind, step, data })
     .onConflict('id')
     .merge({ step, data, updated_at: new Date() })
     .where(`${table}.tenant_id`, tenantId)
     .andWhere(`${table}.user_id`, userId)
+    .andWhere(`${table}.kind`, kind)
+    .whereNull(`${table}.sent_at`)
     .returning('*');
   return row;
 };
 
+/** Marks a draft as sent, saved or not. Returns false if it already was, or is someone else's. */
+export const closeDraft = async ({ id, tenantId, userId, kind }, trx = db) => {
+  const table = 'payment_drafts';
+  const sentAt = new Date();
+  const rows = await trx(table)
+    .insert({ id, tenant_id: tenantId, user_id: userId, kind, data: {}, sent_at: sentAt })
+    .onConflict('id')
+    .merge({ sent_at: sentAt, data: {}, updated_at: sentAt })
+    .where(`${table}.tenant_id`, tenantId)
+    .andWhere(`${table}.user_id`, userId)
+    .whereNull(`${table}.sent_at`)
+    .returning('id');
+  return rows.length > 0;
+};
+
 export const deleteDraft = async (id, tenantId, userId, trx = db) =>
-  trx('payment_drafts').where({ id, tenant_id: tenantId, user_id: userId }).delete();
+  trx('payment_drafts').where({ id, tenant_id: tenantId, user_id: userId }).whereNull('sent_at').delete();

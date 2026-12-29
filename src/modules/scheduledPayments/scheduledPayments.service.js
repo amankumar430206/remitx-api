@@ -2,8 +2,9 @@ import Big from 'big.js';
 import { v4 as uuidv4 } from 'uuid';
 import { AppError } from '../../shared/errors/AppError.js';
 import { logger } from '../../shared/utils/logger.js';
+import db from '../../config/database.js';
 import { lockQuote } from '../fx/index.js';
-import { submitPayment } from '../payments/index.js';
+import { submitPayment, consumeDraft } from '../payments/index.js';
 import { getAccountBalance } from '../accounts/index.js';
 import { notificationQueue } from '../../config/queues.js';
 import * as repo from './scheduledPayments.repository.js';
@@ -23,7 +24,7 @@ const daysUntil = (date) =>
 // ─── CRUD ─────────────────────────────────────────────────────────────────────
 
 export const createScheduledPayment = async (payload, userId, tenantId) => {
-  return repo.create({
+  const row = {
     tenant_id:       tenantId,
     user_id:         userId,
     beneficiary_id:  payload.beneficiaryId,
@@ -37,6 +38,12 @@ export const createScheduledPayment = async (payload, userId, tenantId) => {
     scheduled_for:   new Date(payload.scheduledFor),
     end_date:        payload.endDate ? new Date(payload.endDate) : null,
     status:          'active',
+  };
+  if (!payload.draftId) return repo.create(row);
+
+  return db.transaction(async (trx) => {
+    await consumeDraft({ id: payload.draftId, tenantId, userId, kind: 'scheduled' }, trx);
+    return repo.create(row, trx);
   });
 };
 
