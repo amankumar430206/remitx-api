@@ -604,7 +604,7 @@ export const seed = async (knex) => {
       { tenant_id: remitx.id, source_currency: 'EUR', dest_currency: 'USD', provider_name: 'cloudcurrency', priority: 1,  is_active: true },
       { tenant_id: remitx.id, source_currency: 'USD', dest_currency: null,  provider_name: 'manual',        priority: 99, is_active: true },  // fallback
     ])
-    .onConflict(['tenant_id', 'source_currency', 'dest_currency'])
+    .onConflict()
     .ignore()
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -630,7 +630,7 @@ export const seed = async (knex) => {
       // Wildcard fallback: 0.75%
       { tenant_id: remitx.id, source_currency: 'USD', dest_currency: null,  fee_type: 'percent', fee_value: '0.75000000', min_fee: '10.00000000', max_fee: '300.00000000', is_active: true },
     ])
-    .onConflict(['tenant_id', 'source_currency', 'dest_currency'])
+    .onConflict()
     .ignore()
 
   // ═══════════════════════════════════════════════════════════════════════════
