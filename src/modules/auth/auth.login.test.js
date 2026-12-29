@@ -117,6 +117,11 @@ describe('tenantResolver', () => {
     expect(await run('/auth/login', { 'x-tenant-slug': 'workspace-1' })).toBe('tenant-1');
   });
 
+  test('signup needs no workspace, whatever host the API is served from', async () => {
+    expect(await run('/auth/register')).toBeUndefined();
+    expect(tenantFirst).not.toHaveBeenCalled();
+  });
+
   test('every other route still requires a workspace', async () => {
     tenantFirst.mockResolvedValue(undefined);
     await expect(run('/payments')).rejects.toMatchObject({ code: 'TENANT_NOT_FOUND' });
