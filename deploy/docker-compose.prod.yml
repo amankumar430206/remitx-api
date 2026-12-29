@@ -1,0 +1,106 @@
+# Single-server demo: web, API, PostgreSQL and Redis.
+# Run from remitx-api/:
+#   docker compose --env-file deploy/.env.prod -f deploy/docker-compose.prod.yml up -d --build
+
+name: remitx-demo
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-api: &api
+  image: remitx-api
+  env_file: .env.prod
+  environment:
+    NODE_ENV: production
+    PORT: "3000"
+    POSTGRES_URL: postgresql://remitx:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/remitx
+    REDIS_URL: redis://redis:6379
+    JWT_PRIVATE_KEY_FILE: keys/private.pem
+    JWT_PUBLIC_KEY_FILE: keys/public.pem
+  volumes:
+    - ./keys/private.pem:/app/keys/private.pem:ro
+    - ./keys/public.pem:/app/keys/public.pem:ro
+    - uploads:/app/uploads
+  logging: *logging
+
+services:
+  # No published ports: the database and Redis are reachable only by these containers
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: remitx
+      POSTGRES_USER: remitx
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U remitx -d remitx"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  # Runs pending migrations, then exits; the API waits for it
+  migrate:
+    <<: *api
+    # Uses the image the api service builds
+    pull_policy: never
+    restart: "no"
+    command: ["npx", "knex", "migrate:latest"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *api
+    build:
+      context: ..
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  web:
+    build:
+      context: ../../remitx-web
+      dockerfile: ../remitx-api/deploy/web.Dockerfile
+    image: remitx-web
+    restart: unless-stopped
+    ports:
+      - "${HTTP_BIND:-127.0.0.1:8080}:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    logging: *logging
+
+volumes:
+  pgdata:
+  redisdata:
+  uploads:

@@ -1,0 +1,11 @@
+node_modules
+coverage
+uploads
+keys
+.env
+.env.*
+**/*.pem
+deploy/.env.prod
+deploy/keys
+deploy/backups
+.git
