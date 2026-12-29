@@ -1,5 +1,5 @@
 import * as service from './payments.service.js';
-import { submitPaymentSchema, rejectPaymentSchema } from './payments.validators.js';
+import { submitPaymentSchema, rejectPaymentSchema, saveDraftSchema } from './payments.validators.js';
 import { getSubtreeUserIds } from '../../shared/utils/subtree.js';
 import { previewFee, listAllPayments, listApprovalQueueAll } from '../admin/index.js';
 
@@ -96,4 +96,25 @@ export const reject = async (req, res) => {
 export const cancel = async (req, res) => {
   const payment = await service.cancelPayment(req.params.id, req.tenantId, req.user.sub, req);
   res.json({ success: true, data: payment, requestId: req.id });
+};
+
+export const listDrafts = async (req, res) => {
+  const data = await service.listDrafts(req.tenantId, req.user.sub);
+  res.json({ success: true, data, requestId: req.id });
+};
+
+export const getDraft = async (req, res) => {
+  const data = await service.getDraft(req.params.id, req.tenantId, req.user.sub);
+  res.json({ success: true, data, requestId: req.id });
+};
+
+export const saveDraft = async (req, res) => {
+  const payload = await saveDraftSchema.validateAsync(req.body, { abortEarly: false });
+  const data = await service.saveDraft(req.params.id, payload, req.tenantId, req.user.sub);
+  res.json({ success: true, data, requestId: req.id });
+};
+
+export const deleteDraft = async (req, res) => {
+  await service.deleteDraft(req.params.id, req.tenantId, req.user.sub);
+  res.json({ success: true, data: { id: req.params.id }, requestId: req.id });
 };

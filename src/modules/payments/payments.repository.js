@@ -127,3 +127,28 @@ export const resolveApprovalRule = async (amount, tenantId, trx = db) => {
 
   return { auto_approve: false, required_approvals: 1 };
 };
+
+// ─── Drafts ──────────────────────────────────────────────────────────────────
+// Private to the person who started them: every query filters by tenant and user.
+
+export const listDrafts = async (tenantId, userId, trx = db) =>
+  trx('payment_drafts').where({ tenant_id: tenantId, user_id: userId }).orderBy('updated_at', 'desc');
+
+export const findDraft = async (id, tenantId, userId, trx = db) =>
+  trx('payment_drafts').where({ id, tenant_id: tenantId, user_id: userId }).first();
+
+/** Creates or updates a draft. Returns undefined when the id belongs to someone else. */
+export const upsertDraft = async ({ id, tenantId, userId, step, data }, trx = db) => {
+  const table = 'payment_drafts';
+  const [row] = await trx(table)
+    .insert({ id, tenant_id: tenantId, user_id: userId, step, data })
+    .onConflict('id')
+    .merge({ step, data, updated_at: new Date() })
+    .where(`${table}.tenant_id`, tenantId)
+    .andWhere(`${table}.user_id`, userId)
+    .returning('*');
+  return row;
+};
+
+export const deleteDraft = async (id, tenantId, userId, trx = db) =>
+  trx('payment_drafts').where({ id, tenant_id: tenantId, user_id: userId }).delete();

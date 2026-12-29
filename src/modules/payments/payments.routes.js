@@ -33,6 +33,11 @@ router.get(
   ctrl.getApprovalQueue,
 );
 
+router.get('/drafts', authenticate, authorize('payments:create'), ctrl.listDrafts);
+router.get('/drafts/:id', authenticate, authorize('payments:create'), validateUUID('id'), ctrl.getDraft);
+router.put('/drafts/:id', authenticate, authorize('payments:create'), validateUUID('id'), ctrl.saveDraft);
+router.delete('/drafts/:id', authenticate, authorize('payments:create'), validateUUID('id'), ctrl.deleteDraft);
+
 router.get('/:id', authenticate, authorize('payments:create'), validateUUID('id'), ctrl.getOne);
 
 router.put(

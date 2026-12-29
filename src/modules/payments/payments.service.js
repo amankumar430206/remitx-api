@@ -29,6 +29,14 @@ const enqueueNotification = (eventType, payload) => {
   notificationQueue.add(eventType, payload, { attempts: 3 }).catch(() => {});
 };
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// A payment sent from a draft uses the draft id as its Idempotency-Key.
+// Other callers use free-form keys, which can never match a draft.
+const discardSentDraft = async (idempotencyKey, tenantId, userId, trx) => {
+  if (UUID_REGEX.test(idempotencyKey)) await repo.deleteDraft(idempotencyKey, tenantId, userId, trx);
+};
+
 // ─── Submit ──────────────────────────────────────────────────────────────────
 
 export const submitPayment = async (payload, userId, tenantId, idempotencyKey, req) => {
@@ -36,7 +44,10 @@ export const submitPayment = async (payload, userId, tenantId, idempotencyKey, r
 
   // Idempotency check
   const existing = await repo.findByIdempotencyKey(tenantId, idempotencyKey);
-  if (existing) return existing;
+  if (existing) {
+    await discardSentDraft(idempotencyKey, tenantId, userId);
+    return existing;
+  }
 
   // Validate beneficiary
   const beneficiary = await getBeneficiaryOrThrow(beneficiaryId, tenantId);
@@ -112,6 +123,8 @@ export const submitPayment = async (payload, userId, tenantId, idempotencyKey, r
       actor_type: 'user',
       notes: amlResult === 'flag' ? 'Flagged by AML screening — pending compliance review' : (autoApprove ? 'Auto-approved by rule' : 'Submitted, awaiting approval'),
     }, trx);
+
+    await discardSentDraft(idempotencyKey, tenantId, userId, trx);
 
     if (autoApprove) {
       await debitAccount({
@@ -326,4 +339,29 @@ export const listPayments = async (tenantId, userIds, { page = 1, limit = 20, st
 export const listApprovalQueue = async (tenantId) => {
   const data = await repo.listApprovalQueue(tenantId);
   return data;
+};
+
+// ─── Drafts ──────────────────────────────────────────────────────────────────
+
+export const listDrafts = async (tenantId, userId) => repo.listDrafts(tenantId, userId);
+
+export const getDraft = async (id, tenantId, userId) => {
+  const draft = await repo.findDraft(id, tenantId, userId);
+  if (!draft) throw new AppError('NOT_FOUND', 'Draft not found', 404);
+  return draft;
+};
+
+export const saveDraft = async (id, { step, data }, tenantId, userId) => {
+  // A late auto-save must not bring back a draft that has already been sent
+  if (await repo.findByIdempotencyKey(tenantId, id)) {
+    throw new AppError('CONFLICT', 'This draft has already been sent', 409);
+  }
+  const draft = await repo.upsertDraft({ id, tenantId, userId, step, data });
+  if (!draft) throw new AppError('NOT_FOUND', 'Draft not found', 404);
+  return draft;
+};
+
+export const deleteDraft = async (id, tenantId, userId) => {
+  const deleted = await repo.deleteDraft(id, tenantId, userId);
+  if (!deleted) throw new AppError('NOT_FOUND', 'Draft not found', 404);
 };
