@@ -21,6 +21,7 @@ if [ ! -f .env.prod ]; then
   cat > .env.prod <<EOF
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 ALLOWED_ORIGINS=https://${domain}
+APP_URL=https://${domain}
 DEFAULT_PROVIDER=manual
 LOG_LEVEL=info
 

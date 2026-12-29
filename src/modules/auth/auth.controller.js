@@ -80,6 +80,14 @@ export const register = async (req, res) => {
   if (error) throw error;
 
   const result = await service.register(value);
+  res.status(202).json({ success: true, data: result, requestId: req.id });
+};
+
+export const verifyRegistration = async (req, res) => {
+  const { error, value } = validators.registerVerifySchema.validate(req.body);
+  if (error) throw error;
+
+  const result = await service.verifyRegistration(value.token);
   res.status(201).json({ success: true, data: result, requestId: req.id });
 };
 

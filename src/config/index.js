@@ -51,6 +51,10 @@ export const config = {
   // Set to 'false' on invite-only installs
   publicSignupEnabled: process.env.PUBLIC_SIGNUP_ENABLED !== 'false',
 
+  // Web app address, used in emailed links. No default in production.
+  appUrl: (process.env.APP_URL
+    || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5173')).replace(/\/+$/, ''),
+
   smtpHost: process.env.SMTP_HOST || '',
   smtpPort: parseInt(process.env.SMTP_PORT || '587', 10),
   smtpUser: process.env.SMTP_USER || '',

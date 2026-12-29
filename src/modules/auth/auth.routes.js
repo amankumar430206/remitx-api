@@ -19,6 +19,7 @@ router.post('/password/reset', ctrl.passwordReset);
 router.post('/invite/accept', ctrl.acceptInvite);
 router.get('/signup-status', ctrl.signupStatus);
 router.post('/register', rateLimiter({ max: 5, window: 300 }), ctrl.register);
+router.post('/register/verify', rateLimiter({ max: 10, window: 300 }), ctrl.verifyRegistration);
 
 router.get('/me', authenticate, ctrl.getMe);
 router.put('/me', authenticate, ctrl.updateProfile);

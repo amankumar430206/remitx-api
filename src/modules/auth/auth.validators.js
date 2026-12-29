@@ -54,3 +54,7 @@ export const registerSchema = Joi.object({
   lastName: Joi.string().min(1).max(128).required(),
   phone: Joi.string().max(32).optional().allow(''),
 });
+
+export const registerVerifySchema = Joi.object({
+  token: Joi.string().hex().length(64).required(),
+});

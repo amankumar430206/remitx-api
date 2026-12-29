@@ -1,8 +1,8 @@
 import { Worker } from 'bullmq';
 import { createHmac } from 'crypto';
-import nodemailer from 'nodemailer';
 import { config } from '../config/index.js';
 import { logger } from '../shared/utils/logger.js';
+import { sendMail } from '../shared/utils/mailer.js';
 import { publishSseEvent } from '../config/sse.js';
 import db from '../config/database.js';
 import * as repo from '../modules/notifications/notifications.repository.js';
@@ -77,44 +77,9 @@ const resolveTargetUsers = async (roles, payload, tenantId) => {
 
 // ─── Email ────────────────────────────────────────────────────────────────────
 
-let transporter = null;
-
-const getTransporter = async () => {
-  if (transporter) return transporter;
-
-  if (config.smtpHost) {
-    transporter = nodemailer.createTransport({
-      host: config.smtpHost,
-      port: config.smtpPort,
-      secure: config.smtpPort === 465,
-      auth: { user: config.smtpUser, pass: config.smtpPass },
-    });
-  } else {
-    // Dev fallback: Ethereal test account (emails viewable at ethereal.email)
-    const testAccount = await nodemailer.createTestAccount();
-    transporter = nodemailer.createTransport({
-      host: 'smtp.ethereal.email',
-      port: 587,
-      auth: { user: testAccount.user, pass: testAccount.pass },
-    });
-    logger.info({ user: testAccount.user }, 'Using Ethereal test email account');
-  }
-
-  return transporter;
-};
-
 const sendEmail = async (toEmail, subject, text) => {
   try {
-    const t = await getTransporter();
-    const info = await t.sendMail({
-      from: config.smtpFrom || '"RemitX" <noreply@remitx.io>',
-      to: toEmail,
-      subject,
-      text,
-    });
-    if (nodemailer.getTestMessageUrl(info)) {
-      logger.info({ url: nodemailer.getTestMessageUrl(info) }, 'Email preview');
-    }
+    await sendMail({ to: toEmail, subject, text });
   } catch (err) {
     logger.warn({ err: err.message, to: toEmail }, 'Email send failed — skipping');
   }

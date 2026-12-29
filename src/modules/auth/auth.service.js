@@ -8,12 +8,14 @@ import { config } from '../../config/index.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { sha256, randomToken } from '../../shared/utils/crypto.js';
 import { logger } from '../../shared/utils/logger.js';
+import { sendMail } from '../../shared/utils/mailer.js';
 import * as repo from './auth.repository.js';
 import { RESERVED_SLUGS } from './reservedSlugs.js';
 import { seedRoleDefaults } from '../tenants/index.js';
 
 const BCRYPT_ROUNDS = 12;
 const REFRESH_TTL_DAYS = config.jwtRefreshTtlDays;
+const SIGNUP_TTL_HOURS = 24;
 
 const expandPermissions = (rawPerms) => {
   const all = new Set();
@@ -299,7 +301,11 @@ export const acceptInvite = async ({ token, password, firstName, lastName, phone
   return { accessToken, refreshToken, user: safeUser };
 };
 
-export const getSignupStatus = () => ({ enabled: config.publicSignupEnabled });
+// Every signup is confirmed by email, so production needs a mail server and the web address
+export const getSignupStatus = () => ({
+  enabled: config.publicSignupEnabled
+    && (config.nodeEnv !== 'production' || Boolean(config.smtpHost && config.appUrl)),
+});
 
 const assertSignupOpen = () => {
   if (!getSignupStatus().enabled) {
@@ -307,54 +313,104 @@ const assertSignupOpen = () => {
   }
 };
 
+const slugTaken = () => new AppError('CONFLICT', 'This workspace ID is already taken', 409);
+
+const assertSlugAvailable = async (slug) => {
+  if (RESERVED_SLUGS.has(slug) || await db('tenants').where({ slug }).first()) throw slugTaken();
+};
+
+// Nothing is written to the database until the emailed link is used
 export const register = async ({ slug, companyName, email, password, firstName, lastName, phone }) => {
   assertSignupOpen();
-
-  const existingTenant = RESERVED_SLUGS.has(slug) || await db('tenants').where({ slug }).first();
-  if (existingTenant) {
-    throw new AppError('CONFLICT', 'This workspace ID is already taken', 409);
-  }
+  await assertSlugAvailable(slug);
 
   const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+  const token = randomToken(32);
+  const key = `signup:${sha256(token)}`;
+  await redis.setex(key, SIGNUP_TTL_HOURS * 3600, JSON.stringify({
+    slug, companyName, email, passwordHash, firstName, lastName, phone,
+  }));
+
+  const link = `${config.appUrl}/onboard?verify=${token}`;
+  if (config.nodeEnv === 'development') {
+    logger.info({ link }, 'DEV ONLY: signup confirmation link');
+  }
+
+  try {
+    // No signup input in the message: anyone can have it sent to any address
+    await sendMail({
+      to: email,
+      subject: 'Confirm your email',
+      text: `Confirm your email to create your workspace:\n\n${link}\n\nThe link works for ${SIGNUP_TTL_HOURS} hours. If you did not ask for this, ignore this email.`,
+    });
+  } catch (err) {
+    logger.warn({ err: err.code || err.name }, 'Signup confirmation email failed');
+    if (config.nodeEnv !== 'development') {
+      await redis.del(key);
+      throw new AppError('EMAIL_SEND_FAILED', 'We could not send the confirmation email. Try again later.', 503);
+    }
+  }
+
+  return { email, expiresInHours: SIGNUP_TTL_HOURS };
+};
+
+export const verifyRegistration = async (token) => {
+  assertSignupOpen();
+
+  const key = `signup:${sha256(token)}`;
+  const pending = await redis.get(key);
+  if (!pending) {
+    throw new AppError('SIGNUP_LINK_EXPIRED', 'This confirmation link has expired or was already used', 401);
+  }
+  const { slug, companyName, email, passwordHash, firstName, lastName, phone } = JSON.parse(pending);
+  await assertSlugAvailable(slug);
 
   let user;
   let tenant;
-  await db.transaction(async (trx) => {
-    [tenant] = await trx('tenants')
-      .insert({ slug, name: companyName, status: 'active' })
-      .returning('*');
+  try {
+    await db.transaction(async (trx) => {
+      [tenant] = await trx('tenants')
+        .insert({ slug, name: companyName, status: 'active' })
+        .returning('*');
 
-    await trx('tenant_theme_configs').insert({
-      tenant_id: tenant.id,
-      primary_color: '#1a56db',
-      secondary_color: '#7e3af2',
-      company_name: companyName,
-      font_family: 'Inter',
-      webhook_enabled: false,
-    });
-
-    await seedRoleDefaults(tenant.id, trx);
-
-    [user] = await trx('users')
-      .insert({
+      await trx('tenant_theme_configs').insert({
         tenant_id: tenant.id,
-        email,
-        password_hash: passwordHash,
-        first_name: firstName,
-        last_name: lastName,
-        phone: phone || null,
-        role: 'client_admin',
-        kyc_status: 'pending',
-        status: 'active',
-      })
-      .returning('*');
+        primary_color: '#1a56db',
+        secondary_color: '#7e3af2',
+        company_name: companyName,
+        font_family: 'Inter',
+        webhook_enabled: false,
+      });
 
-    await trx('user_password_history').insert({
-      user_id: user.id,
-      password_hash: passwordHash,
-      created_at: new Date(),
+      await seedRoleDefaults(tenant.id, trx);
+
+      [user] = await trx('users')
+        .insert({
+          tenant_id: tenant.id,
+          email,
+          password_hash: passwordHash,
+          first_name: firstName,
+          last_name: lastName,
+          phone: phone || null,
+          role: 'client_admin',
+          kyc_status: 'pending',
+          status: 'active',
+        })
+        .returning('*');
+
+      await trx('user_password_history').insert({
+        user_id: user.id,
+        password_hash: passwordHash,
+        created_at: new Date(),
+      });
     });
-  });
+  } catch (err) {
+    // Lost a race for the workspace ID
+    if (err.code === '23505') throw slugTaken();
+    throw err;
+  }
+
+  await redis.del(key);
 
   const permissions = await getUserPermissions(user.id, user.tenant_id, user.role);
   const accessToken = issueAccessToken(user, permissions);
