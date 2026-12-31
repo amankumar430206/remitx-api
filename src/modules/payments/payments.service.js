@@ -183,7 +183,7 @@ export const approvePayment = async (paymentId, tenantId, checkerId, checkerRole
       }, trx);
       return p;
     });
-    enqueueNotification('payment.first_approval', { paymentId, tenantId: tid });
+    enqueueNotification('payment.first_approval', { paymentId, tenantId: tid, actorId: checkerId });
     writeAudit({ tenantId: tid, actorId: checkerId, action: 'payment.first_approved', resourceType: 'payment', resourceId: paymentId, req });
     return updated;
   }

@@ -7,6 +7,7 @@ import redis from '../../config/redis.js';
 import { config } from '../../config/index.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { writeAudit } from '../../shared/utils/audit.js';
+import { enqueueNotification } from '../../shared/utils/notify.js';
 import { multiply, divide, isLessThan, isGreaterThan } from '../../shared/utils/money.js';
 import { creditAccount } from '../accounts/index.js';
 import { insertStatusHistory } from '../payments/index.js';
@@ -350,7 +351,7 @@ export const processPayment = async (paymentId, { action, notes, providerRef }, 
     throw new AppError('INVALID_STATUS', 'Payment is not in pending_manual_processing status', 422);
   }
 
-  return db.transaction(async (trx) => {
+  const result = await db.transaction(async (trx) => {
     const now = new Date();
     let updatedPayment;
 
@@ -400,6 +401,9 @@ export const processPayment = async (paymentId, { action, notes, providerRef }, 
     writeAudit({ tenantId: payment.tenant_id, actorId, action: `payment.${action}d`, resourceType: 'payment', resourceId: paymentId, req });
     return updatedPayment;
   });
+
+  enqueueNotification(action === 'complete' ? 'payment.completed' : 'payment.failed', { paymentId, tenantId: payment.tenant_id });
+  return result;
 };
 
 // ─── Per-client branding ──────────────────────────────────────────────────────

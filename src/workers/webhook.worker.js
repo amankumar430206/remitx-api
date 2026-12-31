@@ -1,5 +1,6 @@
 import { Worker } from 'bullmq';
 import { config } from '../config/index.js';
+import { enqueueNotification } from '../shared/utils/notify.js';
 import { logger } from '../shared/utils/logger.js';
 import redis from '../config/redis.js';
 import db from '../config/database.js';
@@ -43,6 +44,7 @@ const processWebhook = async (job) => {
     });
 
     logger.info({ paymentId, provider }, 'Payment marked completed via webhook');
+    enqueueNotification('payment.completed', { paymentId, tenantId });
   } else if (eventType === 'payment.failed') {
     assertTransition(payment.status, 'failed');
 
@@ -69,6 +71,7 @@ const processWebhook = async (job) => {
     });
 
     logger.info({ paymentId, provider }, 'Payment failed via webhook — debit reversed');
+    enqueueNotification('payment.failed', { paymentId, tenantId });
   }
 };
 

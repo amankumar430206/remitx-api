@@ -228,3 +228,29 @@ describe('Webhook HMAC signature', () => {
     expect(sig).toMatch(/^sha256=[a-f0-9]{64}$/);
   });
 });
+
+describe('Who is told', () => {
+  let client;
+  const inbox = (user, type) => db('notifications').where({ tenant_id: user.tenant_id, user_id: user.id, type });
+  const userByEmail = (email) => db('users').where({ email }).first();
+
+  beforeAll(async () => {
+    client = await db('tenants').where({ slug: 'acme-corp' }).first();
+  });
+
+  test('a super admin hears about a client workspace event', async () => {
+    const admin = await userByEmail('admin@remitx.com');
+    const before = (await inbox(admin, 'kyc.submitted')).length;
+    await processNotification('kyc.submitted', { userId: admin.id }, client.id);
+    expect(await inbox(admin, 'kyc.submitted')).toHaveLength(before + 1);
+  });
+
+  test('a first approval reaches the other approvers, not the one who gave it', async () => {
+    const [first, second] = [await userByEmail('checker1@remitx.com'), await userByEmail('checker2@remitx.com')];
+    const before = (await inbox(first, 'payment.first_approval')).length;
+    await processNotification('payment.first_approval', { actorId: first.id }, first.tenant_id);
+    expect(await inbox(first, 'payment.first_approval')).toHaveLength(before);
+    expect((await inbox(second, 'payment.first_approval')).length).toBeGreaterThan(0);
+  });
+});
+

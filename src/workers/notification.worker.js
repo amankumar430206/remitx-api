@@ -13,6 +13,7 @@ const connection = { url: config.redisUrl };
 
 const EVENTS = {
   'payment.approval_required': { channels: ['email', 'inapp'], roles: ['checker'],      title: 'Payment Awaiting Approval' },
+  'payment.first_approval':    { channels: ['email', 'inapp'], roles: ['checker', 'client_admin', 'maker'], title: 'Second Approval Needed' },
   'payment.approved':          { channels: ['email', 'inapp'], roles: ['maker'],         title: 'Payment Approved' },
   'payment.rejected':          { channels: ['email', 'inapp', 'sms'], roles: ['maker'], title: 'Payment Rejected' },
   'payment.completed':         { channels: ['email', 'inapp', 'sms'], roles: ['maker', 'client_admin'], title: 'Payment Completed' },
@@ -32,6 +33,7 @@ const buildBody = (eventType, payload) => {
   const ref = payload.reference || payload.paymentId || '';
   switch (eventType) {
     case 'payment.approval_required': return `Payment ${ref} requires your approval.`;
+    case 'payment.first_approval':    return `Payment ${ref} has its first approval and is waiting for a second approver.`;
     case 'payment.approved':          return `Your payment ${ref} has been approved and is being processed.`;
     case 'payment.rejected':          return `Your payment ${ref} was rejected. ${payload.reason ? `Reason: ${payload.reason}` : ''}`;
     case 'payment.completed':         return `Your payment ${ref} has been completed successfully.`;
@@ -55,24 +57,37 @@ const buildBody = (eventType, payload) => {
 
 // ─── User resolution ─────────────────────────────────────────────────────────
 
+// Super admins belong to the platform workspace and look after every client, so they are
+// found there whichever workspace the event came from.
+const platformAdmins = () => db('users as u')
+  .join('tenants as t', 't.id', 'u.tenant_id')
+  .where({ 't.slug': 'remitx', 'u.role': 'super_admin', 'u.status': 'active' })
+  .select('u.id', 'u.tenant_id');
+
+// Each recipient keeps their own workspace: their notification list is scoped to it
 const resolveTargetUsers = async (roles, payload, tenantId) => {
-  const userIds = new Set();
+  const targets = new Map();
+  const add = (id, workspace = tenantId) => targets.set(id, workspace);
 
   for (const role of roles) {
     if (role === 'self') {
-      if (payload.userId) userIds.add(payload.userId);
+      if (payload.userId) add(payload.userId);
     } else if (role === 'maker') {
       if (payload.paymentId) {
         const payment = await db('payments').where({ id: payload.paymentId, tenant_id: tenantId }).first();
-        if (payment) userIds.add(payment.user_id);
+        if (payment) add(payment.user_id);
       }
+    } else if (role === 'super_admin') {
+      (await platformAdmins()).forEach((u) => add(u.id, u.tenant_id));
     } else {
       const users = await db('users').where({ tenant_id: tenantId, role, status: 'active' }).select('id');
-      users.forEach((u) => userIds.add(u.id));
+      users.forEach((u) => add(u.id));
     }
   }
 
-  return [...userIds];
+  // Nobody is told about their own approval
+  targets.delete(payload.actorId);
+  return [...targets].map(([userId, userTenantId]) => ({ userId, userTenantId }));
 };
 
 // ─── Email ────────────────────────────────────────────────────────────────────
@@ -140,17 +155,17 @@ export const processNotification = async (eventType, payload, tenantId) => {
     if (payment) payload.reference = payment.reference;
   }
 
-  const targetUserIds = await resolveTargetUsers(roles, payload, tenantId);
+  const targets = await resolveTargetUsers(roles, payload, tenantId);
 
-  for (const userId of targetUserIds) {
-    const user = await db('users').where({ id: userId, tenant_id: tenantId }).first();
+  for (const { userId, userTenantId } of targets) {
+    const user = await db('users').where({ id: userId, tenant_id: userTenantId }).first();
     if (!user) continue;
 
     let notification = null;
 
     if (channels.includes('inapp')) {
       notification = await repo.create({
-        tenant_id: tenantId,
+        tenant_id: userTenantId,
         user_id: userId,
         type: eventType,
         title,

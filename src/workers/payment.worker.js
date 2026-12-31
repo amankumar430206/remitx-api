@@ -1,5 +1,6 @@
 import { Worker } from 'bullmq';
 import { config } from '../config/index.js';
+import { enqueueNotification } from '../shared/utils/notify.js';
 import { logger } from '../shared/utils/logger.js';
 import db from '../config/database.js';
 import { creditAccount } from '../modules/accounts/index.js';
@@ -38,6 +39,7 @@ const processDispatch = async (job) => {
       });
     });
     logger.info({ paymentId, tenantId }, 'Payment auto-completed (manual adapter)');
+    enqueueNotification('payment.completed', { paymentId, tenantId });
     return;
   }
 
@@ -83,6 +85,7 @@ const processDispatch = async (job) => {
   });
 
   logger.info({ paymentId, tenantId, newStatus, externalRef: providerResult.externalRef }, 'Payment dispatched to provider');
+  enqueueNotification(newStatus === 'completed' ? 'payment.completed' : 'payment.manual_pending', { paymentId, tenantId });
 };
 
 const handlePermanentFailure = async (paymentId, tenantId, errorMsg) => {
@@ -113,6 +116,7 @@ const handlePermanentFailure = async (paymentId, tenantId, errorMsg) => {
   });
 
   logger.error({ paymentId, tenantId, errorMsg }, 'Payment permanently failed — debit reversed');
+  enqueueNotification('payment.failed', { paymentId, tenantId });
 };
 
 export const paymentWorker = new Worker(
