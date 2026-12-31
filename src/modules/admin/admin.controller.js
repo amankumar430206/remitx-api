@@ -376,6 +376,7 @@ const brandingSchema = Joi.object({
   primaryColor: text, secondaryColor: text, companyName: text, fontFamily: text, logoUrl: text,
   loginHeadline: text, loginMessage: text, supportEmail: text, termsUrl: text, privacyUrl: text,
   loginHighlights: Joi.array().items(Joi.string().allow('')).allow(null).optional(),
+  useGlobalBranding: Joi.boolean().optional(),
 }).min(1);
 
 export const uploadClientFavicon = async (req, res) => {

@@ -143,8 +143,10 @@ const buildTheme = async (tenant, { withoutOwn = false } = {}) => {
 
   const parent = tenant.parent_tenant_id ? await repo.findTenantById(tenant.parent_tenant_id) : null;
   const config = await repo.findThemeConfig(tenant.id);
-  const own = withoutOwn ? null : config;
-  const parentConfig = parent ? await repo.findThemeConfig(parent.id) : null;
+  // Switched to global: saved values are kept but not used, the parent's included
+  const own = withoutOwn || config?.use_global_branding ? null : config;
+  const saved = parent && !config?.use_global_branding ? await repo.findThemeConfig(parent.id) : null;
+  const parentConfig = saved?.use_global_branding ? null : saved;
 
   const row = {};
   for (const field of INHERITED_FIELDS) {
@@ -163,8 +165,8 @@ export const getTenantTheme = async (tenantId) => {
   return {
     ...formatTheme(row),
     brandCode,
-    hasCustomTheme: rowHasCustomTheme(config),
-    hasOwnLogo: !!config?.logo_url,
+    hasCustomTheme: !config?.use_global_branding && rowHasCustomTheme(config),
+    hasOwnLogo: !config?.use_global_branding && !!config?.logo_url,
   };
 };
 
@@ -191,7 +193,8 @@ export const getBrandingForEdit = async (tenantId) => {
   if (!config?.secondary_color) own.secondaryColor = null;
   if (!config?.company_name) own.tenantName = null;
   if (!config?.font_family) own.fontFamily = null;
-  return { ...theme, own, inherited: formatTheme(inherited) };
+  const useGlobalBranding = config?.use_global_branding ?? !rowHasCustomTheme(config);
+  return { ...theme, useGlobalBranding, own, inherited: formatTheme(inherited) };
 };
 
 export const findClientByCode = async (code) => repo.findClientByCode(code);
@@ -307,6 +310,10 @@ export const updateTheme = async (tenantId, payload) => {
     data.login_highlights = lines.length ? lines : null;
   }
 
+  // Saving any value means the workspace wants its own branding
+  if (payload.useGlobalBranding !== undefined) data.use_global_branding = payload.useGlobalBranding === true;
+  else if (Object.keys(data).length) data.use_global_branding = false;
+
   if (Object.keys(data).length) await repo.upsertThemeConfig(tenantId, data);
   return getTenantTheme(tenantId);
 };
@@ -329,6 +336,7 @@ const setImage = (column) => async (tenantId, file) => {
 
   await repo.upsertThemeConfig(tenantId, {
     [column]: `data:${type.mime};base64,${file.buffer.toString('base64')}`,
+    use_global_branding: false,
   });
   return getTenantTheme(tenantId);
 };
