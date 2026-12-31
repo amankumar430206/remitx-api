@@ -11,7 +11,7 @@ router.post('/logout', authenticate, ctrl.logout);
 
 router.post('/mfa/setup', authenticate, ctrl.setupMfa);
 router.post('/mfa/verify', authenticate, ctrl.verifyMfa);
-router.post('/mfa/challenge', ctrl.mfaChallenge);
+router.post('/mfa/challenge', rateLimiter({ max: 5, window: 60 }), ctrl.mfaChallenge);
 
 router.post('/password/reset-request', rateLimiter({ max: 3, window: 300 }), ctrl.passwordResetRequest);
 router.post('/password/reset', ctrl.passwordReset);

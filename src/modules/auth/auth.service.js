@@ -8,6 +8,7 @@ import { config } from '../../config/index.js';
 import { AppError } from '../../shared/errors/AppError.js';
 import { sha256, randomToken } from '../../shared/utils/crypto.js';
 import { logger } from '../../shared/utils/logger.js';
+import { revokeSessions } from '../../shared/utils/sessions.js';
 import { sendMail } from '../../shared/utils/mailer.js';
 import * as repo from './auth.repository.js';
 import { RESERVED_SLUGS } from './reservedSlugs.js';
@@ -39,7 +40,7 @@ const getUserPermissions = async (userId, tenantId, role) => {
 const issueAccessToken = (user, permissions) => {
   const jti = uuidv4();
   return jwt.sign(
-    { sub: user.id, tenantId: user.tenant_id, role: user.role, permissions, jti },
+    { sub: user.id, tenantId: user.tenant_id, role: user.role, permissions, jti, issuedAt: Date.now() },
     config.jwtPrivateKey,
     { algorithm: 'RS256', expiresIn: config.jwtAccessTtl },
   );
@@ -135,7 +136,14 @@ export const refresh = async (rawToken) => {
     throw new AppError('UNAUTHORIZED', 'User not found', 401);
   }
 
-  await repo.deleteRefreshToken(hash);
+  // Single use: of two requests with the same token, only the one that deletes it goes on
+  if (!(await repo.deleteRefreshToken(hash))) {
+    throw new AppError('UNAUTHORIZED', 'Invalid or expired refresh token', 401);
+  }
+  const tenant = await repo.findTenantById(stored.tenant_id);
+  if (user.status !== 'active' || tenant?.status !== 'active') {
+    throw new AppError('UNAUTHORIZED', 'Account is not active', 401);
+  }
 
   const permissions = await getUserPermissions(user.id, user.tenant_id, user.role);
   const accessToken = issueAccessToken(user, permissions);
@@ -265,6 +273,7 @@ export const passwordReset = async (token, password) => {
     await repo.deleteUserRefreshTokens(userId, trx);
   });
 
+  await revokeSessions(userId);
   await redis.del(`pwreset:${hash}`);
   await redis.del(`perms:${userId}`);
 
@@ -444,4 +453,12 @@ export const changePassword = async (userId, tenantId, currentPassword, newPassw
     await trx('users').where({ id: userId, tenant_id: tenantId }).update({ password_hash: hash, updated_at: new Date() });
     await repo.addPasswordHistory(userId, hash, trx);
   });
+
+  // Every other session ends; the one that made the change gets new tokens
+  await revokeSessions(userId);
+  const permissions = await getUserPermissions(user.id, user.tenant_id, user.role);
+  return {
+    accessToken: issueAccessToken(user, permissions),
+    refreshToken: await issueRefreshToken(user.id, user.tenant_id),
+  };
 };

@@ -2,13 +2,15 @@ import jwt from 'jsonwebtoken';
 import redis from '../../config/redis.js';
 import { config } from '../../config/index.js';
 import { AppError } from '../errors/AppError.js';
+import { isRevoked } from '../utils/sessions.js';
 
 export const authenticate = async (req, res, next) => {
   const authHeader = req.headers.authorization;
-  // Allow ?token= query param for SSE endpoints (EventSource cannot set headers)
+  // EventSource cannot set headers, so the notification stream alone takes ?token=
+  const isStream = req.baseUrl.endsWith('/notifications') && req.path === '/stream';
   const token = authHeader?.startsWith('Bearer ')
     ? authHeader.slice(7)
-    : req.query.token;
+    : isStream ? req.query.token : undefined;
 
   if (!token) {
     throw new AppError('UNAUTHORIZED', 'Missing authorization token', 401);
@@ -25,7 +27,7 @@ export const authenticate = async (req, res, next) => {
   }
 
   const blocked = await redis.get(`blocklist:${payload.jti}`);
-  if (blocked) {
+  if (blocked || await isRevoked(payload)) {
     throw new AppError('TOKEN_REVOKED', 'Token has been revoked', 401);
   }
 

@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import bcrypt from 'bcrypt';
 import { AppError } from '../../shared/errors/AppError.js';
 import redis from '../../config/redis.js';
+import { revokeAccess, revokeSessions } from '../../shared/utils/sessions.js';
 import db from '../../config/database.js';
 import { PERMISSION_CATALOG, findUnknownPermissions } from '../../shared/utils/permissionCatalog.js';
 import { writeAudit } from '../../shared/utils/audit.js';
@@ -444,6 +445,7 @@ export const updateUserStatus = async (id, tenantId, status) => {
   }
   const user = await repo.updateUserStatus(id, tenantId, status);
   if (!user) throw new AppError('NOT_FOUND', 'User not found', 404);
+  if (status !== 'active') await revokeSessions(user.id);
   return user;
 };
 
@@ -454,6 +456,7 @@ export const updateUserPermissions = async (tenantId, userId, { role }) => {
 
   // Invalidate permission cache so next login re-fetches
   await redis.del(`perms:${userId}`);
+  await revokeAccess(userId);
   return user;
 };
 

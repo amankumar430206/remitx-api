@@ -325,6 +325,10 @@ describe('Data isolation', () => {
       status: 'processing',
     }).catch(() => {});
 
+    // Suspending the maker in test 7 ended their session, so sign in again
+    const { email: maker } = await db('users').where({ id: makerId }).first();
+    makerToken = (await login(maker, 'Maker@Test2024!')).accessToken;
+
     // Maker lists payments — should NOT see admin's payment
     const res = await request(app)
       .get('/api/v1/payments')

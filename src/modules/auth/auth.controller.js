@@ -102,6 +102,6 @@ export const changePassword = async (req, res) => {
   if (!currentPassword || !newPassword) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'currentPassword and newPassword are required' } });
   }
-  await service.changePassword(req.user.sub, req.user.tenantId, currentPassword, newPassword);
-  res.json({ success: true, data: { message: 'Password changed successfully' }, requestId: req.id });
+  const tokens = await service.changePassword(req.user.sub, req.user.tenantId, currentPassword, newPassword);
+  res.json({ success: true, data: { message: 'Password changed successfully', ...tokens }, requestId: req.id });
 };
