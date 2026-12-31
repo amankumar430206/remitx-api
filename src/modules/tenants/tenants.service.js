@@ -109,39 +109,49 @@ const formatTheme = (row) => ({
   faviconUrl:     row.favicon_url     ?? null,
   tenantName:     row.company_name    ?? DEFAULT_THEME.company_name,
   fontFamily:     row.font_family     ?? DEFAULT_THEME.font_family,
+  loginHeadline:  row.login_headline  ?? null,
+  loginMessage:   row.login_message   ?? null,
+  loginHighlights: row.login_highlights ?? null,
+  supportEmail:   row.support_email   ?? null,
+  termsUrl:       row.terms_url       ?? null,
+  privacyUrl:     row.privacy_url     ?? null,
 });
 
 // A tenant "has custom theme" when their row exists AND at least one visual
 // field is non-null (i.e. not wiped by a reset).
-const rowHasCustomTheme = (row) =>
-  !!(row && (row.primary_color || row.secondary_color || row.logo_url ||
-             row.company_name  || row.font_family));
+const rowHasCustomTheme = (row) => !!row && INHERITED_FIELDS.some((field) => row[field]);
 
 // Fields a workspace has not set fall back one by one: to its client's (for a
 // workspace created through a client's signup link), then to the platform's.
-const INHERITED_FIELDS = ['primary_color', 'secondary_color', 'logo_url', 'favicon_url', 'company_name', 'font_family'];
+const INHERITED_FIELDS = [
+  'primary_color', 'secondary_color', 'logo_url', 'favicon_url', 'company_name', 'font_family',
+  'login_headline', 'login_message', 'login_highlights', 'support_email', 'terms_url', 'privacy_url',
+];
 
 const PLATFORM_SLUG = 'remitx';
 
 const codeOf = (client) =>
   (client && client.slug !== PLATFORM_SLUG ? client.brand_code ?? client.slug : null);
 
-const buildTheme = async (tenant) => {
+// withoutOwn gives what the workspace would show if it set nothing itself
+const buildTheme = async (tenant, { withoutOwn = false } = {}) => {
   const globalConfig = await repo.findGlobalThemeConfig();
   if (!tenant || tenant.slug === PLATFORM_SLUG) {
-    return { row: globalConfig ?? DEFAULT_THEME, config: globalConfig, brandCode: null };
+    const row = (withoutOwn ? null : globalConfig) ?? DEFAULT_THEME;
+    return { row, config: globalConfig, brandCode: null };
   }
 
   const parent = tenant.parent_tenant_id ? await repo.findTenantById(tenant.parent_tenant_id) : null;
   const config = await repo.findThemeConfig(tenant.id);
+  const own = withoutOwn ? null : config;
   const parentConfig = parent ? await repo.findThemeConfig(parent.id) : null;
 
   const row = {};
   for (const field of INHERITED_FIELDS) {
-    row[field] = config?.[field] || parentConfig?.[field] || globalConfig?.[field] || null;
+    row[field] = own?.[field] || parentConfig?.[field] || globalConfig?.[field] || null;
   }
   // A client is never shown under the platform's name
-  row.company_name = config?.company_name || parentConfig?.company_name || (parent ?? tenant).name;
+  row.company_name = own?.company_name || parentConfig?.company_name || (parent ?? tenant).name;
 
   return { row, config, brandCode: codeOf(parent ?? tenant) };
 };
@@ -167,6 +177,21 @@ export const getPublicBranding = async ({ code, tenant: slug, host }) => {
   if (!tenant && host) tenant = await repo.findClientByHost(host);
   const { row, brandCode } = await buildTheme(tenant);
   return { ...formatTheme(row), brandCode };
+};
+
+// For the super admin's editor: what is set here, and what applies where it is blank
+export const getBrandingForEdit = async (tenantId) => {
+  const tenant = await repo.findTenantById(tenantId);
+  const theme = await getTenantTheme(tenantId);
+  const { row: inherited } = await buildTheme(tenant, { withoutOwn: true });
+  const config = await repo.findThemeConfig(tenantId);
+  const own = formatTheme(Object.fromEntries(INHERITED_FIELDS.map((f) => [f, config?.[f] ?? null])));
+  // formatTheme fills platform defaults, which are not this workspace's own values
+  if (!config?.primary_color) own.primaryColor = null;
+  if (!config?.secondary_color) own.secondaryColor = null;
+  if (!config?.company_name) own.tenantName = null;
+  if (!config?.font_family) own.fontFamily = null;
+  return { ...theme, own, inherited: formatTheme(inherited) };
 };
 
 export const findClientByCode = async (code) => repo.findClientByCode(code);
@@ -240,28 +265,49 @@ const isValidLogoUrl = (url) => {
   }
 };
 
-export const updateTheme = async (tenantId, { primaryColor, secondaryColor, companyName, fontFamily, logoUrl }) => {
-  if (primaryColor !== undefined && !HEX_COLOR.test(primaryColor)) {
-    throw new AppError('VALIDATION_ERROR', 'primaryColor must be a valid hex color (e.g. #1a56db)', 400);
-  }
-  if (secondaryColor !== undefined && !HEX_COLOR.test(secondaryColor)) {
-    throw new AppError('VALIDATION_ERROR', 'secondaryColor must be a valid hex color', 400);
-  }
-  if (fontFamily !== undefined && !ALLOWED_FONTS.includes(fontFamily)) {
-    throw new AppError('VALIDATION_ERROR', `fontFamily must be one of: ${ALLOWED_FONTS.join(', ')}`, 400);
-  }
-  if (logoUrl !== undefined && logoUrl !== null && !isValidLogoUrl(logoUrl)) {
-    throw new AppError('VALIDATION_ERROR', 'logoUrl must be a valid https URL', 400);
-  }
+const TEXT_FIELDS = {
+  companyName:   ['company_name', 256],
+  loginHeadline: ['login_headline', 80],
+  loginMessage:  ['login_message', 240],
+  supportEmail:  ['support_email', 254],
+  termsUrl:      ['terms_url', 2000],
+  privacyUrl:    ['privacy_url', 2000],
+};
+const EMAIL = /^[^\s@<>"?&]+@[^\s@<>"?&]+\.[^\s@<>"?&]+$/;
 
+const invalid = (message) => new AppError('VALIDATION_ERROR', message, 400);
+// Blank clears a field, so that it is inherited again
+const orNull = (value) => (typeof value === 'string' ? value.trim() || null : value);
+
+export const updateTheme = async (tenantId, payload) => {
   const data = {};
-  if (primaryColor   !== undefined) data.primary_color   = primaryColor;
-  if (secondaryColor !== undefined) data.secondary_color = secondaryColor;
-  if (companyName    !== undefined) data.company_name    = companyName;
-  if (fontFamily     !== undefined) data.font_family     = fontFamily;
-  if (logoUrl        !== undefined) data.logo_url        = logoUrl;
+  const set = (column, value, check, message) => {
+    if (value === undefined) return;
+    const clean = orNull(value);
+    if (clean !== null && !check(clean)) throw invalid(message);
+    data[column] = clean;
+  };
 
-  await repo.upsertThemeConfig(tenantId, data);
+  set('primary_color', payload.primaryColor, (v) => HEX_COLOR.test(v), 'primaryColor must be a valid hex color (e.g. #1a56db)');
+  set('secondary_color', payload.secondaryColor, (v) => HEX_COLOR.test(v), 'secondaryColor must be a valid hex color');
+  set('font_family', payload.fontFamily, (v) => ALLOWED_FONTS.includes(v), `fontFamily must be one of: ${ALLOWED_FONTS.join(', ')}`);
+  set('logo_url', payload.logoUrl, isValidLogoUrl, 'logoUrl must be a valid https URL');
+  for (const [key, [column, max]] of Object.entries(TEXT_FIELDS)) {
+    set(column, payload[key], (v) => typeof v === 'string' && v.length <= max, `${key} must be at most ${max} characters`);
+  }
+  if (data.support_email && !EMAIL.test(data.support_email)) throw invalid('supportEmail must be an email address');
+  for (const [key, column] of [['termsUrl', 'terms_url'], ['privacyUrl', 'privacy_url']]) {
+    if (data[column] && !isValidLogoUrl(data[column])) throw invalid(`${key} must be a valid https URL`);
+  }
+  if (payload.loginHighlights !== undefined) {
+    const lines = (payload.loginHighlights ?? []).map((line) => String(line).trim()).filter(Boolean);
+    if (lines.length > 4 || lines.some((line) => line.length > 90)) {
+      throw invalid('loginHighlights allows up to 4 lines of 90 characters');
+    }
+    data.login_highlights = lines.length ? lines : null;
+  }
+
+  if (Object.keys(data).length) await repo.upsertThemeConfig(tenantId, data);
   return getTenantTheme(tenantId);
 };
 
@@ -274,23 +320,28 @@ const LOGO_SIGNATURES = [
   { mime: 'image/jpeg', bytes: [0xff, 0xd8, 0xff] },
 ];
 
-// Stored as a data: URI in logo_url, so it is served with the theme itself
-export const setLogo = async (tenantId, file) => {
-  if (!file) throw new AppError('VALIDATION_ERROR', 'A logo file is required', 400);
+// Stored as a data: URI, so it is served with the theme itself
+const setImage = (column) => async (tenantId, file) => {
+  if (!file) throw new AppError('VALIDATION_ERROR', 'An image file is required', 400);
 
   const type = LOGO_SIGNATURES.find(({ bytes }) => bytes.every((b, i) => file.buffer[i] === b));
-  if (!type) throw new AppError('VALIDATION_ERROR', 'Logo must be a PNG or JPEG image', 400);
+  if (!type) throw new AppError('VALIDATION_ERROR', 'The image must be a PNG or JPEG', 400);
 
   await repo.upsertThemeConfig(tenantId, {
-    logo_url: `data:${type.mime};base64,${file.buffer.toString('base64')}`,
+    [column]: `data:${type.mime};base64,${file.buffer.toString('base64')}`,
   });
   return getTenantTheme(tenantId);
 };
 
-export const removeLogo = async (tenantId) => {
-  await repo.upsertThemeConfig(tenantId, { logo_url: null });
+const removeImage = (column) => async (tenantId) => {
+  await repo.upsertThemeConfig(tenantId, { [column]: null });
   return getTenantTheme(tenantId);
 };
+
+export const setLogo = setImage('logo_url');
+export const removeLogo = removeImage('logo_url');
+export const setFavicon = setImage('favicon_url');
+export const removeFavicon = removeImage('favicon_url');
 
 // ─── User management ──────────────────────────────────────────────────────────
 

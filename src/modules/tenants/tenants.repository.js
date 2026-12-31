@@ -94,6 +94,13 @@ export const resetThemeFields = async (tenantId, trx = db) => {
         logo_url:        null,
         company_name:    null,
         font_family:     null,
+        favicon_url:     null,
+        login_headline:  null,
+        login_message:   null,
+        login_highlights: null,
+        support_email:   null,
+        terms_url:       null,
+        privacy_url:     null,
         updated_at:      new Date(),
       });
   }

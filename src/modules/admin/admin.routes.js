@@ -62,6 +62,8 @@ router.put('/tenants/:id/branding',                    authenticate, authorize('
 router.delete('/tenants/:id/branding',                 authenticate, authorize('tenants:update'), ctrl.resetClientTheme);
 router.post('/tenants/:id/branding/logo',              authenticate, authorize('tenants:update'), logoUpload, ctrl.uploadClientLogo);
 router.delete('/tenants/:id/branding/logo',            authenticate, authorize('tenants:update'), ctrl.removeClientLogo);
+router.post('/tenants/:id/branding/favicon',           authenticate, authorize('tenants:update'), logoUpload, ctrl.uploadClientFavicon);
+router.delete('/tenants/:id/branding/favicon',         authenticate, authorize('tenants:update'), ctrl.removeClientFavicon);
 
 // ─── Manual payment queue ─────────────────────────────────────────────────────
 router.get('/payments/manual-queue',                   authenticate, authorize('admin:*'),        ctrl.getManualQueue);

@@ -80,6 +80,33 @@ test('a listed domain or IP gives the client branding when there is no code', as
   expect((await update(other.id, { brandHosts: ['https://x.example.com/login'] })).status).toBe(400);
 });
 
+test('blank fields follow the global branding, and set ones override it', async () => {
+  const put = (body) => request(app).put(`/api/v1/admin/tenants/${client.id}/branding`)
+    .set(HEADER).set('Authorization', `Bearer ${token}`).send(body);
+  const get = async () => (await request(app).get(`/api/v1/admin/tenants/${client.id}/branding`)
+    .set(HEADER).set('Authorization', `Bearer ${token}`)).body.data;
+
+  expect((await put({
+    loginHeadline: 'Pay the world', loginHighlights: ['Fast', ' ', 'Safe'],
+    supportEmail: 'help@flypass.example.com', termsUrl: 'https://flypass.example.com/terms',
+  })).status).toBe(200);
+  expect(await branding({ code: CODE })).toMatchObject({
+    loginHeadline: 'Pay the world', loginHighlights: ['Fast', 'Safe'], supportEmail: 'help@flypass.example.com',
+  });
+  expect((await get()).own).toMatchObject({ primaryColor: '#0f766e', secondaryColor: null, tenantName: null });
+
+  await put({ loginHeadline: '', primaryColor: null });
+  const after = await get();
+  expect(after.own).toMatchObject({ loginHeadline: null, primaryColor: null });
+  expect(after.primaryColor).toBe(after.inherited.primaryColor);
+  expect(after.tenantName).toBe('Flypass Global');
+
+  expect((await put({ termsUrl: 'javascript:alert(1)' })).status).toBe(400);
+  expect((await put({ supportEmail: 'a@b.com?bcc=x@y.com' })).status).toBe(400);
+  expect((await put({ loginHighlights: ['1', '2', '3', '4', '5'] })).status).toBe(400);
+  await put({ primaryColor: '#0f766e' });
+});
+
 test('a code cannot take another workspace ID', async () => {
   expect((await update(other.id, { brandCode: CODE })).status).toBe(409);
   expect((await update(other.id, { brandCode: client.slug })).status).toBe(409);

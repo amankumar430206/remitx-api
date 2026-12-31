@@ -370,13 +370,23 @@ export const serveKycDocument = async (req, res) => {
 
 // ─── Per-client branding ──────────────────────────────────────────────────────
 
+// Shape only: the tenants service checks the values. Blank or null means inherited.
+const text = Joi.string().allow('', null).optional();
 const brandingSchema = Joi.object({
-  primaryColor:   Joi.string().pattern(/^#[0-9a-fA-F]{6}$/).optional(),
-  secondaryColor: Joi.string().pattern(/^#[0-9a-fA-F]{6}$/).optional(),
-  companyName:    Joi.string().max(256).optional().allow('', null),
-  fontFamily:     Joi.string().max(64).optional(),
-  logoUrl:        Joi.string().uri({ scheme: ['https'] }).optional().allow('', null),
+  primaryColor: text, secondaryColor: text, companyName: text, fontFamily: text, logoUrl: text,
+  loginHeadline: text, loginMessage: text, supportEmail: text, termsUrl: text, privacyUrl: text,
+  loginHighlights: Joi.array().items(Joi.string().allow('')).allow(null).optional(),
 }).min(1);
+
+export const uploadClientFavicon = async (req, res) => {
+  const data = await service.uploadClientFavicon(req.params.id, req.file);
+  res.json({ success: true, data, requestId: req.id });
+};
+
+export const removeClientFavicon = async (req, res) => {
+  const data = await service.removeClientFavicon(req.params.id);
+  res.json({ success: true, data, requestId: req.id });
+};
 
 export const getGlobalTheme = async (req, res) => {
   const data = await service.getGlobalThemeForAdmin();

@@ -10,7 +10,7 @@ import { writeAudit } from '../../shared/utils/audit.js';
 import { multiply, divide, isLessThan, isGreaterThan } from '../../shared/utils/money.js';
 import { creditAccount } from '../accounts/index.js';
 import { insertStatusHistory } from '../payments/index.js';
-import { seedRoleDefaults, getTenantTheme, getGlobalTheme, updateTheme, resetTenantTheme, setLogo, removeLogo, reissueInvite, isCodeTaken, isHostTaken } from '../tenants/index.js';
+import { seedRoleDefaults, getTenantTheme, getGlobalTheme, updateTheme, resetTenantTheme, setLogo, removeLogo, setFavicon, removeFavicon, getBrandingForEdit, reissueInvite, isCodeTaken, isHostTaken } from '../tenants/index.js';
 import { getKycDocumentFile } from '../compliance/index.js';
 import * as repo from './admin.repository.js';
 
@@ -404,12 +404,26 @@ export const processPayment = async (paymentId, { action, notes, providerRef }, 
 
 // ─── Per-client branding ──────────────────────────────────────────────────────
 
-export const getGlobalThemeForAdmin = async () => getGlobalTheme();
+// The platform workspace's id lets the same editor serve global and client branding
+export const getGlobalThemeForAdmin = async () => ({
+  ...(await getGlobalTheme()),
+  tenantId: await repo.getPlatformTenantId(),
+});
+
+export const uploadClientFavicon = async (tenantId, file) => {
+  await getTenant(tenantId);
+  return setFavicon(tenantId, file);
+};
+
+export const removeClientFavicon = async (tenantId) => {
+  await getTenant(tenantId);
+  return removeFavicon(tenantId);
+};
 
 export const getClientTheme = async (tenantId) => {
   const tenant = await repo.findTenantById(tenantId);
   if (!tenant) throw new AppError('NOT_FOUND', 'Tenant not found', 404);
-  return getTenantTheme(tenantId);
+  return getBrandingForEdit(tenantId);
 };
 
 export const updateClientTheme = async (tenantId, payload) => {
