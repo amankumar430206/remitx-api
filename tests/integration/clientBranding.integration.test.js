@@ -128,16 +128,6 @@ test('a code cannot take another workspace ID', async () => {
   expect((await update(other.id, { brandCode: client.slug })).status).toBe(409);
 });
 
-test('signup through a link is closed until the client switches it on', async () => {
-  const status = () => request(app).get('/api/v1/auth/signup-status').query({ code: CODE });
-  expect((await status()).body.data.enabled).toBe(false);
-  expect((await signUp({ slug: `sam-${stamp}`, code: CODE })).status).toBe(403);
-  expect((await signUp({ slug: `sam-${stamp}`, code: 'nobody-here' })).status).toBe(403);
-
-  await update(client.id, { allowLinkedSignup: true });
-  expect((await status()).body.data.enabled).toBe(true);
-});
-
 test('signing up creates a linked workspace that inherits the client branding', async () => {
   expect((await signUp({ slug: `sam-${stamp}`, code: CODE })).status).toBe(202);
 

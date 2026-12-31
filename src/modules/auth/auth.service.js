@@ -309,24 +309,6 @@ export const acceptInvite = async ({ token, password, firstName, lastName, phone
   return { accessToken, refreshToken, user: safeUser };
 };
 
-// Every signup is confirmed by email, so production needs a mail server and the web address
-export const getSignupStatus = () => ({
-  enabled: config.publicSignupEnabled
-    && (config.nodeEnv !== 'production' || Boolean(config.smtpHost && config.appUrl)),
-});
-
-const signupClosed = () => new AppError('SIGNUP_DISABLED', 'Public signup is not available', 403);
-
-const assertSignupOpen = () => {
-  if (!getSignupStatus().enabled) throw signupClosed();
-};
-
-// Through a client's link, the client must have signup switched on as well
-export const getClientSignupStatus = async (code) => {
-  const client = await findClientByCode(code);
-  return { enabled: getSignupStatus().enabled && Boolean(client?.allow_linked_signup) };
-};
-
 const slugTaken = () => new AppError('CONFLICT', 'This workspace ID is already taken', 409);
 
 const assertSlugAvailable = async (slug) => {
@@ -337,10 +319,8 @@ const assertSlugAvailable = async (slug) => {
 
 // Nothing is written to the database until the emailed link is used
 export const register = async ({ slug, companyName, email, password, firstName, lastName, phone, code }) => {
-  assertSignupOpen();
-  // A link that names a client never falls back to an unlinked workspace
+  // A code that names no client gives an ordinary, unlinked workspace
   const client = code ? await findClientByCode(code) : null;
-  if (code && !client?.allow_linked_signup) throw signupClosed();
   await assertSlugAvailable(slug);
 
   const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
@@ -375,8 +355,6 @@ export const register = async ({ slug, companyName, email, password, firstName, 
 };
 
 export const verifyRegistration = async (token) => {
-  assertSignupOpen();
-
   const key = `signup:${sha256(token)}`;
   const pending = await redis.get(key);
   if (!pending) {
@@ -384,17 +362,15 @@ export const verifyRegistration = async (token) => {
   }
   const { slug, companyName, email, passwordHash, firstName, lastName, phone, parentTenantId } = JSON.parse(pending);
   await assertSlugAvailable(slug);
-  if (parentTenantId) {
-    const parent = await db('tenants').where({ id: parentTenantId }).first();
-    if (parent?.status !== 'active' || !parent.allow_linked_signup) throw signupClosed();
-  }
+  // A client suspended in the meantime gets no new workspaces linked to it
+  const parent = parentTenantId ? await db('tenants').where({ id: parentTenantId }).first() : null;
 
   let user;
   let tenant;
   try {
     await db.transaction(async (trx) => {
       [tenant] = await trx('tenants')
-        .insert({ slug, name: companyName, status: 'active', parent_tenant_id: parentTenantId ?? null })
+        .insert({ slug, name: companyName, status: 'active', parent_tenant_id: parent?.status === 'active' ? parent.id : null })
         .returning('*');
 
       // No look of its own: branding is inherited until someone sets it

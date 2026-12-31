@@ -107,12 +107,6 @@ describe('login by email', () => {
 });
 
 describe('signup', () => {
-  test('can be switched off', async () => {
-    config.publicSignupEnabled = false;
-    await expect(register({ slug: 'acme' })).rejects.toMatchObject({ code: 'SIGNUP_DISABLED', statusCode: 403 });
-    config.publicSignupEnabled = true;
-  });
-
   test('reserved workspace IDs are refused', async () => {
     for (const slug of ['admin', 'api', 'www', 'remitx']) {
       await expect(register({ slug })).rejects.toMatchObject({ code: 'CONFLICT' });

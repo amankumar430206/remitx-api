@@ -4,7 +4,7 @@ import { AppError } from '../errors/AppError.js';
 // Signed-out routes that find the workspace themselves (from the email or signed token),
 // or that create one (register).
 // Sending X-Tenant-Slug still limits them to that workspace.
-const TENANT_OPTIONAL = new Set(['/auth/login', '/auth/mfa/challenge', '/auth/password/reset-request', '/auth/register', '/auth/signup-status', '/auth/register/verify']);
+const TENANT_OPTIONAL = new Set(['/auth/login', '/auth/mfa/challenge', '/auth/password/reset-request', '/auth/register', '/auth/register/verify']);
 
 export const tenantResolver = async (req, res, next) => {
   // Public branding names its client in the query, so no workspace applies

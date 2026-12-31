@@ -40,7 +40,7 @@ alias dc='docker compose --env-file deploy/.env.prod -f deploy/docker-compose.pr
 
 `deploy/.env.prod` and `deploy/keys/` hold secrets. They are git-ignored; keep a copy somewhere safe.
 
-Public signup (`/onboard`) confirms each address by email. It stays closed until `SMTP_HOST` and `APP_URL` are set in `.env.prod`; `init.sh` does not add `APP_URL` to a file that already exists. Set `PUBLIC_SIGNUP_ENABLED=false` for invite-only installs.
+Public signup (`/onboard`) confirms each address by email. It is always open, so set `SMTP_HOST` and `APP_URL` in `.env.prod`, or signups fail at the email step; `init.sh` does not add `APP_URL` to a file that already exists.
 
 ## 4. Start
 

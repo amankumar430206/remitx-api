@@ -32,7 +32,7 @@ jest.unstable_mockModule('./auth.repository.js', () => ({
   storeRefreshToken: jest.fn(),
 }));
 
-const { register, verifyRegistration, getSignupStatus } = await import('./auth.service.js');
+const { register, verifyRegistration } = await import('./auth.service.js');
 const { config } = await import('../../config/index.js');
 
 const form = {
@@ -79,11 +79,4 @@ test('production reports a failed email and keeps no pending signup', async () =
   sendMail.mockRejectedValueOnce(new Error('refused'));
   await expect(register(form)).rejects.toMatchObject({ code: 'EMAIL_SEND_FAILED', statusCode: 503 });
   expect(store.size).toBe(0);
-});
-
-test('production without email or web address keeps signup closed', () => {
-  Object.assign(config, { nodeEnv: 'production', smtpHost: '', appUrl: 'https://app.example.com' });
-  expect(getSignupStatus().enabled).toBe(false);
-  Object.assign(config, { smtpHost: 'smtp.example.com', appUrl: '' });
-  expect(getSignupStatus().enabled).toBe(false);
 });
