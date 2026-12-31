@@ -174,10 +174,10 @@ export const processNotification = async (eventType, payload, tenantId) => {
     }
   }
 
-  // Also publish a tenant-wide SSE event for dashboards
+  // Also publish a tenant-wide SSE event for dashboards. Everyone in the tenant receives it,
+  // so it names what changed and carries no detail of whose record or why.
   await publishSseEvent(`notif:tenant:${tenantId}`, {
     type: 'payment.status_changed',
-    payload,
     eventType,
   }).catch(() => {});
 
