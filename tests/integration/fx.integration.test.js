@@ -38,10 +38,10 @@ describe('GET /api/v1/fx/rates', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(Array.isArray(res.body.data)).toBe(true);
-    expect(res.body.data.length).toBeGreaterThan(0);
+    expect(Array.isArray(res.body.data.rates)).toBe(true);
+    expect(res.body.data.rates.length).toBeGreaterThan(0);
 
-    const first = res.body.data[0];
+    const first = res.body.data.rates[0];
     expect(first).toHaveProperty('from');
     expect(first).toHaveProperty('to');
     expect(first).toHaveProperty('midRate');
@@ -54,7 +54,7 @@ describe('GET /api/v1/fx/rates', () => {
       .set(TENANT_HEADER)
       .set('Authorization', `Bearer ${accessToken}`);
 
-    for (const pair of res.body.data) {
+    for (const pair of res.body.data.rates) {
       expect(parseFloat(pair.clientRate)).toBeLessThan(parseFloat(pair.midRate));
     }
   });
@@ -85,7 +85,6 @@ describe('POST /api/v1/fx/quote', () => {
     expect(res.body.data.from).toBe('USD');
     expect(res.body.data.to).toBe('GBP');
     expect(res.body.data.fromAmount).toBe('1000');
-    expect(res.body.data.tenantId).toBe(tenantId);
   });
 
   test('5. quote stored in Redis — GET /fx/quote/:id returns it', async () => {

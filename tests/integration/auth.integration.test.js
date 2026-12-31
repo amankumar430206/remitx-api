@@ -85,7 +85,7 @@ describe('POST /api/v1/auth/refresh', () => {
     const res = await request(app)
       .post('/api/v1/auth/refresh')
       .set(TENANT_HEADER)
-      .send({ token: refreshToken });
+      .send({ refreshToken });
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
@@ -100,7 +100,7 @@ describe('POST /api/v1/auth/refresh', () => {
     const rejectRes = await request(app)
       .post('/api/v1/auth/refresh')
       .set(TENANT_HEADER)
-      .send({ token: oldToken });
+      .send({ refreshToken: oldToken });
     expect(rejectRes.status).toBe(401);
   });
 
@@ -108,7 +108,7 @@ describe('POST /api/v1/auth/refresh', () => {
     const res = await request(app)
       .post('/api/v1/auth/refresh')
       .set(TENANT_HEADER)
-      .send({ token: 'totally-invalid-token-abc123' });
+      .send({ refreshToken: 'totally-invalid-token-abc123' });
 
     expect(res.status).toBe(401);
     expect(res.body.success).toBe(false);
@@ -181,7 +181,7 @@ describe('GET /api/v1/tenants/theme', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(res.body.data).toHaveProperty('primary_color');
+    expect(res.body.data).toHaveProperty('primaryColor');
     expect(res.body.data).not.toHaveProperty('webhook_secret');
   });
 });

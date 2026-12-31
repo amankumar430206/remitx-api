@@ -11,6 +11,7 @@ let userId;
 
 const usPayload = {
   name: 'John Smith',
+  entityType: 'COMPANY',
   countryCode: 'US',
   currency: 'USD',
   bankName: 'Chase Bank',
@@ -21,6 +22,7 @@ const usPayload = {
 
 const gbPayload = {
   name: 'Jane Doe',
+  entityType: 'COMPANY',
   countryCode: 'GB',
   currency: 'GBP',
   bankName: 'Barclays',
@@ -31,6 +33,7 @@ const gbPayload = {
 
 const inPayload = {
   name: 'Raj Patel',
+  entityType: 'COMPANY',
   countryCode: 'IN',
   currency: 'INR',
   bankName: 'SBI',
@@ -41,6 +44,7 @@ const inPayload = {
 
 const aePayload = {
   name: 'Ahmed Al Maktoum',
+  entityType: 'COMPANY',
   countryCode: 'AE',
   currency: 'AED',
   bankName: 'Emirates NBD',
@@ -62,8 +66,11 @@ beforeAll(async () => {
   userId = res.body.data.user.id;
 });
 
+const startedAt = new Date();
+
 afterAll(async () => {
-  await db('beneficiaries').where({ tenant_id: tenantId }).delete();
+  // Only the ones made here: seeded beneficiaries have payments pointing at them
+  await db('beneficiaries').where({ tenant_id: tenantId }).where('created_at', '>=', startedAt).delete();
   await db.destroy();
   await redis.quit();
 });

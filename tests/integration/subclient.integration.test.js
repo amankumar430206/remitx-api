@@ -177,23 +177,23 @@ describe('GET /api/v1/tenants/roles', () => {
 describe('POST /api/v1/tenants/roles', () => {
   test('10. admin upserts custom role permissions', async () => {
     const res = await request(app)
-      .post('/api/v1/tenants/roles')
+      .put('/api/v1/tenants/roles/maker')
       .set(TENANT_HEADER)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ role: 'maker', permissions: ['payments:create', 'beneficiaries:create', 'accounts:view'] });
+      .send({ permissions: ['payments:create', 'beneficiaries:create', 'accounts:view'] });
 
-    expect(res.status).toBe(201);
-    expect(res.body.data.role).toBe('maker');
+    expect(res.status).toBe(200);
+    expect(res.body.data.key).toBe('maker');
     expect(res.body.data.permissions).toContain('payments:create');
   });
 
   test('11. permission override: remove payments:create from maker → maker gets 403 on payment submit', async () => {
     // Strip payments:create from maker role
     await request(app)
-      .post('/api/v1/tenants/roles')
+      .put('/api/v1/tenants/roles/maker')
       .set(TENANT_HEADER)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ role: 'maker', permissions: ['accounts:view'] });
+      .send({ permissions: ['accounts:view'] });
 
     // Re-login as maker to pick up new permissions
     const makerEmail = (await db('users').where({ id: makerId }).first()).email;
@@ -216,7 +216,7 @@ describe('POST /api/v1/tenants/roles', () => {
       .post('/api/v1/beneficiaries')
       .set(TENANT_HEADER)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ name: 'Test Bene', countryCode: 'GB', currency: 'GBP', sortCode: '200415', accountNumber: '12345678', purposeCode: 'TRADE' });
+      .send({ name: 'Test Bene', entityType: 'COMPANY', countryCode: 'GB', currency: 'GBP', sortCode: '200415', accountNumber: '12345678', purposeCode: 'TRADE' });
 
     const quoteRes = await request(app)
       .post('/api/v1/fx/quote')
@@ -241,10 +241,10 @@ describe('POST /api/v1/tenants/roles', () => {
 
     // Restore maker permissions for subsequent tests
     await request(app)
-      .post('/api/v1/tenants/roles')
+      .put('/api/v1/tenants/roles/maker')
       .set(TENANT_HEADER)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ role: 'maker', permissions: ['payments:create', 'payments:cancel', 'beneficiaries:create', 'accounts:view', 'reports:view'] });
+      .send({ permissions: ['payments:create', 'payments:cancel', 'beneficiaries:create', 'accounts:view', 'reports:view'] });
 
     // Cleanup bene
     if (beneRes.body.data?.id) {
@@ -295,12 +295,10 @@ describe('Data isolation', () => {
     const adminBeneId = uuidv4();
 
     // We need a real account for admin
-    const adminAccRes = await request(app)
-      .post('/api/v1/accounts')
-      .set(TENANT_HEADER)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ currency: 'USD' });
-    const adminAccId = adminAccRes.body.data.id;
+    // Test 11 already opened the admin's USD account
+    const { id: adminAccId } = await db('accounts')
+      .where({ tenant_id: tenantId, user_id: adminUserId, currency: 'USD' })
+      .first();
 
     await db.transaction(async (trx) => {
       await creditAccount({ accountId: adminAccId, amount: '50000', tenantId, description: 'seed' }, trx);

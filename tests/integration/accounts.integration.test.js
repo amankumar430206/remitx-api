@@ -9,6 +9,7 @@ const TENANT_HEADER = { 'X-Tenant-Slug': 'remitx' };
 let accessToken;
 let tenantId;
 let userId;
+const createdIds = []; // accounts made here, the only ones removed afterwards
 
 beforeAll(async () => {
   // Login as super admin
@@ -24,8 +25,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   // Clean up accounts and ledger entries created during tests
-  await db('ledger_entries').where({ tenant_id: tenantId }).delete();
-  await db('accounts').where({ tenant_id: tenantId }).delete();
+  await db('ledger_entries').where({ tenant_id: tenantId }).whereIn('account_id', createdIds).delete();
+  await db('accounts').where({ tenant_id: tenantId }).whereIn('id', createdIds).delete();
   await db.destroy();
   await redis.quit();
 });
@@ -46,6 +47,7 @@ describe('POST /api/v1/accounts', () => {
     expect(res.body.data.account_number).toMatch(/^ACC-\d{10}$/);
     expect(res.body.data.tenant_id).toBe(tenantId);
     expect(res.body.data.user_id).toBe(userId);
+    createdIds.push(res.body.data.id);
   });
 
   test('2. invalid currency → 400', async () => {
@@ -106,6 +108,7 @@ describe('Account balance — debit / credit', () => {
       .send({ currency: 'EUR' });
 
     accountId = res.body.data.id;
+    createdIds.push(accountId);
   });
 
   test('6. fresh account balance = 0', async () => {

@@ -98,6 +98,7 @@ beforeAll(async () => {
     .set('Authorization', `Bearer ${adminToken}`)
     .send({
       name: 'Compliance Test Beneficiary',
+      entityType: 'COMPANY',
       countryCode: 'GB',
       currency: 'GBP',
       sortCode: '200415',

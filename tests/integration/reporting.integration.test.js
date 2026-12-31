@@ -48,7 +48,7 @@ beforeAll(async () => {
     .post('/api/v1/beneficiaries')
     .set(TENANT_HEADER)
     .set('Authorization', `Bearer ${accessToken}`)
-    .send({ name: 'Reporting Test Bene', countryCode: 'GB', currency: 'GBP', sortCode: '200415', accountNumber: '99887766', purposeCode: 'TRADE' });
+    .send({ name: 'Reporting Test Bene', entityType: 'COMPANY', countryCode: 'GB', currency: 'GBP', sortCode: '200415', accountNumber: '99887766', purposeCode: 'TRADE' });
   beneficiaryId = beneRes.body.data.id;
 });
 

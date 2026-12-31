@@ -82,6 +82,7 @@ beforeAll(async () => {
     .set('Authorization', `Bearer ${accessToken}`)
     .send({
       name: 'Test Beneficiary',
+      entityType: 'COMPANY',
       countryCode: 'GB',
       currency: 'GBP',
       sortCode: '200415',
@@ -182,10 +183,10 @@ describe('POST /api/v1/payments', () => {
       .post('/api/v1/accounts')
       .set(TENANT_HEADER)
       .set('Authorization', `Bearer ${accessToken}`)
-      .send({ currency: 'USD' });
+      .send({ currency: 'EUR' });
     const emptyAccId = emptyAccRes.body.data.id;
 
-    const quote = await getQuote(accessToken, 'USD', 'GBP', '100');
+    const quote = await getQuote(accessToken, 'EUR', 'GBP', '100');
     const res = await request(app)
       .post('/api/v1/payments')
       .set(TENANT_HEADER)
@@ -250,8 +251,8 @@ describe('GET /api/v1/payments', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.id).toBe(paymentId);
-    expect(Array.isArray(res.body.data.statusHistory)).toBe(true);
-    expect(res.body.data.statusHistory.length).toBeGreaterThan(0);
+    expect(Array.isArray(res.body.data.status_history)).toBe(true);
+    expect(res.body.data.status_history.length).toBeGreaterThan(0);
   });
 
   test('11. GET non-existent id → 404', async () => {
@@ -274,11 +275,34 @@ describe('Approval flow', () => {
     pendingPaymentId = res.body.data.id;
   });
 
+  // Super admins may approve their own payments, so this needs another role
   test('12. self-approval → 403 SELF_APPROVAL', async () => {
-    const res = await request(app)
-      .put(`/api/v1/payments/${pendingPaymentId}/approve`)
+    const { body } = await request(app)
+      .post('/api/v1/auth/login')
       .set(TENANT_HEADER)
-      .set('Authorization', `Bearer ${accessToken}`);
+      .send({ email: 'cadmin@remitx.com', password: 'Test@1234!' });
+    const clientToken = body.data.accessToken;
+
+    // The seed gives this user a funded USD account
+    const { id: ownAccountId } = await db('accounts')
+      .where({ tenant_id: tenantId, user_id: body.data.user.id, currency: 'USD' })
+      .first();
+    const bene = await request(app)
+      .post('/api/v1/beneficiaries')
+      .set(TENANT_HEADER)
+      .set('Authorization', `Bearer ${clientToken}`)
+      .send({
+        name: 'Own Beneficiary', entityType: 'COMPANY', countryCode: 'GB', currency: 'GBP',
+        sortCode: '200415', accountNumber: '12345678', purposeCode: 'TRADE',
+      });
+    const own = await submitPayment(clientToken, {
+      fromAmount: '2000', accountId: ownAccountId, beneficiaryId: bene.body.data.id,
+    });
+
+    const res = await request(app)
+      .put(`/api/v1/payments/${own.body.data.id}/approve`)
+      .set(TENANT_HEADER)
+      .set('Authorization', `Bearer ${clientToken}`);
 
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('SELF_APPROVAL');

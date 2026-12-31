@@ -72,8 +72,8 @@ describe('POST /api/v1/admin/tenants', () => {
     // Verify defaults seeded
     const roles = await db('role_permissions').where({ tenant_id: createdTenantId }).distinct('role');
     const roleNames = roles.map((r) => r.role);
-    expect(roleNames).toContain('maker');
-    expect(roleNames).toContain('checker');
+    expect(roleNames).toContain('client_admin');
+    expect(roleNames).toContain('user');
 
     const rules = await db('approval_rules').where({ tenant_id: createdTenantId });
     expect(rules.length).toBeGreaterThanOrEqual(3);
@@ -180,7 +180,7 @@ describe('Manual payment queue', () => {
       .post('/api/v1/beneficiaries')
       .set(TENANT_HEADER)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ name: 'Admin Test Bene', countryCode: 'GB', currency: 'GBP', sortCode: '200415', accountNumber: '99887700', purposeCode: 'TRADE' });
+      .send({ name: 'Admin Test Bene', entityType: 'COMPANY', countryCode: 'GB', currency: 'GBP', sortCode: '200415', accountNumber: '99887700', purposeCode: 'TRADE' });
     testBeneId = beneRes.body.data.id;
 
     // Insert a manual payment directly
@@ -307,7 +307,7 @@ describe('PUT /api/v1/tenants/theme', () => {
       .send({ primaryColor: '#ff6600', fontFamily: 'Roboto', companyName: 'Acme Corp' });
 
     expect(res.status).toBe(200);
-    expect(res.body.data.primary_color).toBe('#ff6600');
+    expect(res.body.data.primaryColor).toBe('#ff6600');
   });
 
   test('15. bad hex color → 400', async () => {

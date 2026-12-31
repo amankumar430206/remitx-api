@@ -61,6 +61,10 @@
       "**/tests/**/*.test.js",
       "**/*.test.js"
     ],
-    "testTimeout": 30000
+    "testTimeout": 30000,
+    "globalSetup": "./tests/globalSetup.js",
+    "setupFiles": [
+      "./tests/setupEnv.js"
+    ]
   }
 }
