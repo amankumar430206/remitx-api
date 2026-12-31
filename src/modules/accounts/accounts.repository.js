@@ -5,8 +5,11 @@ export const createAccount = async (data, trx = db) => {
   return row;
 };
 
-export const findAccountById = async (id, tenantId, trx = db) =>
-  trx('accounts').where({ id, tenant_id: tenantId, status: 'active' }).first();
+export const findAccountById = async (id, tenantId, trx = db) => {
+  const q = trx('accounts').where({ id, status: 'active' });
+  if (tenantId) q.andWhere({ tenant_id: tenantId });
+  return q.first();
+};
 
 export const findAccountsByUser = async (userId, tenantId, trx = db) =>
   trx('accounts').where({ user_id: userId, tenant_id: tenantId, status: 'active' });

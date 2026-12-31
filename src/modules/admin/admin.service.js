@@ -466,6 +466,11 @@ export const listAllPayments = async ({ page = 1, limit = 20, tenantId, status, 
   return { data, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
 };
 
+export const listAllAccounts = async ({ page = 1, limit = 20, tenantId, currency, status }) => {
+  const { data, total } = await repo.listAllAccounts({ page, limit, tenantId, currency, status });
+  return { data, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+};
+
 export const listReconciliationExceptions = async () =>
   repo.listAllReconciliationExceptions();
 

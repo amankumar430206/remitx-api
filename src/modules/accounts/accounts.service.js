@@ -45,8 +45,9 @@ export const getAccount = async (id, tenantId, userId, role = null) => {
   if (!account) throw new AppError('NOT_FOUND', 'Account not found', 404);
   if (!ADMIN_ROLES.has(role) && account.user_id !== userId) throw new AppError('NOT_FOUND', 'Account not found', 404);
 
-  const balance = await getAccountBalance(id, tenantId);
-  const recentEntries = await repo.getRecentLedgerEntries(id, tenantId, 20);
+  const effectiveTenantId = account.tenant_id;
+  const balance = await getAccountBalance(id, effectiveTenantId);
+  const recentEntries = await repo.getRecentLedgerEntries(id, effectiveTenantId, 20);
 
   return { ...account, balance, recentEntries };
 };
@@ -57,7 +58,7 @@ export const getLedger = async (id, tenantId, userId, { from, to, page, limit },
   if (!ADMIN_ROLES.has(role) && account.user_id !== userId) throw new AppError('NOT_FOUND', 'Account not found', 404);
 
   const offset = (page - 1) * limit;
-  const { data, total } = await repo.listLedgerEntries({ accountId: id, tenantId, from, to, limit, offset });
+  const { data, total } = await repo.listLedgerEntries({ accountId: id, tenantId: account.tenant_id, from, to, limit, offset });
 
   return {
     data,
@@ -80,13 +81,14 @@ export const adjustBalance = async ({ accountId, tenantId, type, amount, descrip
     const account = await repo.findAccountById(accountId, tenantId, t);
     if (!account) throw new AppError('NOT_FOUND', 'Account not found', 404);
 
+    const effectiveTenantId = account.tenant_id;
     if (type === 'credit') {
-      await creditAccount({ accountId, amount, tenantId, description }, t);
+      await creditAccount({ accountId, amount, tenantId: effectiveTenantId, description }, t);
     } else {
-      await debitAccount({ accountId, amount, tenantId, description }, t);
+      await debitAccount({ accountId, amount, tenantId: effectiveTenantId, description }, t);
     }
 
-    const balance = await getAccountBalance(accountId, tenantId, t);
+    const balance = await getAccountBalance(accountId, effectiveTenantId, t);
     return { accountId, type, amount, description, balanceAfter: balance };
   });
 };

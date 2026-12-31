@@ -28,15 +28,17 @@ export const list = async (req, res) => {
 };
 
 export const getOne = async (req, res) => {
-  const account = await service.getAccount(req.params.id, req.tenantId, req.user.sub, req.user.role);
+  const tenantId = req.user.role === 'super_admin' ? null : req.tenantId;
+  const account = await service.getAccount(req.params.id, tenantId, req.user.sub, req.user.role);
   res.json({ success: true, data: account, requestId: req.id });
 };
 
 export const adjust = async (req, res) => {
   const payload = await validators.adjustBalanceSchema.validateAsync(req.body, { abortEarly: false });
+  const tenantId = req.user.role === 'super_admin' ? null : req.tenantId;
   const result = await service.adjustBalance({
     accountId: req.params.id,
-    tenantId: req.tenantId,
+    tenantId,
     ...payload,
   });
   res.json({ success: true, data: result, requestId: req.id });
@@ -44,7 +46,8 @@ export const adjust = async (req, res) => {
 
 export const getLedger = async (req, res) => {
   const query = await validators.ledgerQuerySchema.validateAsync(req.query, { abortEarly: false });
-  const result = await service.getLedger(req.params.id, req.tenantId, req.user.sub, query, req.user.role);
+  const tenantId = req.user.role === 'super_admin' ? null : req.tenantId;
+  const result = await service.getLedger(req.params.id, tenantId, req.user.sub, query, req.user.role);
   res.json({ success: true, data: result.data, meta: result.meta, requestId: req.id });
 };
 

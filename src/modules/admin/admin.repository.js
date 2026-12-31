@@ -74,6 +74,45 @@ export const listTenantAccounts = async (tenantId, trx = db) =>
     )
     .orderBy('a.currency', 'asc');
 
+// ─── All accounts (cross-tenant) ─────────────────────────────────────────────
+
+export const listAllAccounts = async ({ page, limit, tenantId, currency, status }, trx = db) => {
+  const applyFilters = (q) => {
+    if (tenantId) q.where({ 'a.tenant_id': tenantId });
+    if (currency) q.where({ 'a.currency': currency.toUpperCase() });
+    if (status)   q.where({ 'a.status': status });
+    else          q.where({ 'a.status': 'active' });
+  };
+
+  const countQuery = trx('accounts as a');
+  applyFilters(countQuery);
+  const [{ count }] = await countQuery.count('* as count');
+
+  const dataQuery = trx('accounts as a')
+    .leftJoin('tenants as t', 't.id', '=', 'a.tenant_id')
+    .leftJoin('users as u', 'u.id', '=', 'a.user_id')
+    .select(
+      'a.*',
+      't.name as tenant_name',
+      't.slug as tenant_slug',
+      'u.email as user_email',
+      trx.raw(`COALESCE(
+        (SELECT balance_after FROM ledger_entries
+          WHERE account_id = a.id ORDER BY created_at DESC LIMIT 1),
+        '0.00000000'
+      ) AS balance`),
+    );
+  applyFilters(dataQuery);
+
+  const offset = (page - 1) * limit;
+  const data = await dataQuery
+    .orderBy('a.created_at', 'desc')
+    .limit(limit)
+    .offset(offset);
+
+  return { data, total: parseInt(count, 10) };
+};
+
 // ─── Tenant default provider ──────────────────────────────────────────────────
 
 export const getTenantDefaultProvider = async (tenantId, trx = db) => {

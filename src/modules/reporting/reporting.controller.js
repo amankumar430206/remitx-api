@@ -16,10 +16,14 @@ export const getTransactions = async (req, res) => {
   const { from, to, status, direction, currency, search, format = 'json' } = req.query;
   const page  = parseInt(req.query.page  || '1',  10);
   const limit = parseInt(req.query.limit || '20', 10);
+  // Super admin can see all tenants (optional tenantId filter from query)
+  const tenantId = req.user.role === 'super_admin'
+    ? (req.query.tenantId || null)
+    : req.user.tenantId;
   // Admins and checkers see all tenant transactions; makers see only their own
   const userId = ALL_TX_ROLES.has(req.user.role) ? undefined : req.user.sub;
   const result = await svc.getTransactions(
-    { tenantId: req.user.tenantId, userId, from, to, status, direction, currency, search, page, limit, format },
+    { tenantId, userId, from, to, status, direction, currency, search, page, limit, format },
     res,
   );
   if (result) res.json({ success: true, ...result });

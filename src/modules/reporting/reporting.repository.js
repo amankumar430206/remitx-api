@@ -32,7 +32,7 @@ export const getOpeningBalance = async ({ tenantId, accountId, from }, trx = db)
 export const getTransactions = async ({ tenantId, userId, from, to, status, currency, search, page, limit }, trx = db) => {
   const q = trx('payments as p')
     .leftJoin('beneficiaries as b', 'b.id', 'p.beneficiary_id')
-    .where('p.tenant_id', tenantId)
+    .leftJoin('tenants as t', 't.id', 'p.tenant_id')
     .select(
       'p.id', 'p.reference', 'p.status',
       'p.source_amount', 'p.source_currency',
@@ -44,8 +44,11 @@ export const getTransactions = async ({ tenantId, userId, from, to, status, curr
       'p.created_at',    'p.updated_at', 'p.completed_at',
       'b.name as beneficiary_name',
       'b.country_code as beneficiary_country',
+      't.name as tenant_name',
+      't.slug as tenant_slug',
     );
 
+  if (tenantId) q.where('p.tenant_id', tenantId);
   if (userId)   q.andWhere('p.user_id', userId);
   if (status)   q.andWhere('p.status', status);
   if (currency) q.andWhere('p.source_currency', currency);

@@ -71,6 +71,7 @@ router.delete('/tenants/:id/branding/favicon',         authenticate, authorize('
 router.get('/payments/manual-queue',                   authenticate, authorize('admin:*'),        ctrl.getManualQueue);
 router.put('/payments/:id/process',                    authenticate, authorize('admin:*'),        ctrl.processPayment);
 router.get('/payments',                                authenticate, authorize('admin:*'),        ctrl.listAllPayments);
+router.get('/accounts',                                authenticate, authorize('admin:*'),        ctrl.listAllAccounts);
 
 // ─── Reconciliation ───────────────────────────────────────────────────────────
 router.get('/reconciliation',                          authenticate, authorize('admin:*'),        ctrl.listReconciliationExceptions);

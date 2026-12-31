@@ -293,6 +293,14 @@ export const listAllPayments = async (req, res) => {
   res.json({ success: true, data: result.data, meta: result.meta });
 };
 
+export const listAllAccounts = async (req, res) => {
+  const page  = Math.max(1, parseInt(req.query.page  || '1',  10));
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit || '20', 10)));
+  const { tenantId, currency, status } = req.query;
+  const result = await service.listAllAccounts({ page, limit, tenantId, currency, status });
+  res.json({ success: true, data: result.data, meta: result.meta, requestId: req.id });
+};
+
 export const listReconciliationExceptions = async (req, res) => {
   const data = await service.listReconciliationExceptions();
   res.json({ success: true, data });
