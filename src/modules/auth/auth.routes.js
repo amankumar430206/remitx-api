@@ -7,6 +7,7 @@ const router = Router();
 
 router.post('/login', rateLimiter({ max: 5, window: 60 }), ctrl.login);
 router.post('/refresh', ctrl.refresh);
+router.post('/session/end', ctrl.endSession);
 router.post('/logout', authenticate, ctrl.logout);
 
 router.post('/mfa/setup', authenticate, ctrl.setupMfa);

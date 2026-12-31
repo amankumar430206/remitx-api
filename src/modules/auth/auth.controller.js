@@ -17,6 +17,13 @@ export const refresh = async (req, res) => {
   res.json({ success: true, data: result, requestId: req.id });
 };
 
+export const endSession = async (req, res) => {
+  const { error, value } = validators.refreshSchema.validate(req.body);
+  if (error) throw error;
+  await service.endSession(value.refreshToken);
+  res.json({ success: true, data: null, requestId: req.id });
+};
+
 export const logout = async (req, res) => {
   await service.logout({
     jti: req.user.jti,

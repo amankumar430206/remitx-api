@@ -31,6 +31,14 @@ test('a refresh token works once', async () => {
   expect(both.map((r) => r.status).sort()).toEqual([200, 401]);
 });
 
+test('ending one session leaves the others signed in', async () => {
+  const [idle, other] = [await signIn(), await signIn()];
+  const res = await request(app).post('/api/v1/auth/session/end').send({ refreshToken: idle.refreshToken });
+  expect(res.status).toBe(200);
+  expect((await refresh(idle.refreshToken)).status).toBe(401);
+  expect((await refresh(other.refreshToken)).status).toBe(200);
+});
+
 test('changing the password ends every other session and keeps this one', async () => {
   const [mine, other] = [await signIn(), await signIn()];
   const res = await request(app).post('/api/v1/auth/password/change').set(HEADER)

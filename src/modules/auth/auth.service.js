@@ -152,6 +152,11 @@ export const refresh = async (rawToken) => {
   return { accessToken, refreshToken };
 };
 
+// Ends one sign-in, proven by its refresh token; works after the access token has expired
+export const endSession = async (rawToken) => {
+  await repo.deleteRefreshToken(sha256(rawToken));
+};
+
 export const logout = async ({ jti, exp, userId }) => {
   const remainingTtl = Math.max(0, exp - Math.floor(Date.now() / 1000));
   if (remainingTtl > 0) {
