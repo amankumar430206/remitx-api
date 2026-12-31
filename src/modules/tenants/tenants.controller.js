@@ -58,6 +58,15 @@ export const getBranding = async (req, res) => {
   res.json({ success: true, data, requestId: req.id });
 };
 
+export const getPwaManifest = async (req, res) => {
+  const { error, value } = brandingQuerySchema.validate(req.query);
+  if (error) throw error;
+  const manifest = await service.getPwaManifest(value);
+  res.setHeader('Content-Type', 'application/manifest+json');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.json(manifest);
+};
+
 export const getWebhookConfig = async (req, res) => {
   const data = await service.getWebhookConfig(req.user.tenantId);
   res.json({ success: true, data });

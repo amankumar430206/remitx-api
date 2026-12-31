@@ -9,6 +9,7 @@ const router = Router();
 router.get('/config', ctrl.getConfig);
 router.get('/theme',  ctrl.getTheme);
 router.get('/branding', ctrl.getBranding);
+router.get('/pwa-manifest', ctrl.getPwaManifest);
 router.put('/theme',  authenticate, authorize('admin:config'), ctrl.updateTheme);
 router.post('/theme/logo',   authenticate, authorize('admin:config'), logoUpload, ctrl.uploadLogo);
 router.delete('/theme/logo', authenticate, authorize('admin:config'), ctrl.removeLogo);

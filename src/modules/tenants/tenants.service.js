@@ -216,6 +216,54 @@ export const getBrandingForEdit = async (tenantId) => {
   return { ...theme, ...images, effective: theme, own, inherited: formatTheme(inherited), globalSource };
 };
 
+export const getPwaManifest = async ({ code, tenant: slug, host }) => {
+  let tenant = null;
+  if (code) tenant = await repo.findClientByCode(code);
+  else if (slug) tenant = await repo.findTenantBySlug(slug);
+  if (!tenant && host) tenant = await repo.findClientByHost(host);
+  const { row, brandCode } = await buildTheme(tenant);
+  const theme = formatTheme(row);
+
+  const name = theme.tenantName || 'RemitX';
+  const shortName = name.length > 12 ? name.slice(0, 12).trim() : name;
+  const themeColor = theme.primaryColor || '#3b82f6';
+
+  const icons = [];
+  if (theme.logoUrl) {
+    icons.push(
+      { src: theme.logoUrl, sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: theme.logoUrl, sizes: '512x512', type: 'image/png', purpose: 'any' },
+    );
+  }
+  if (theme.faviconUrl) {
+    icons.push({ src: theme.faviconUrl, sizes: '64x64', type: 'image/png', purpose: 'any' });
+  }
+  if (!icons.length) {
+    icons.push(
+      { src: '/icon-192.svg', sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+      { src: '/icon-512.svg', sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' },
+    );
+  }
+
+  return {
+    name,
+    short_name: shortName,
+    description: `${name} — Cross-border payments`,
+    theme_color: themeColor,
+    background_color: '#0f172a',
+    display: 'standalone',
+    orientation: 'portrait-primary',
+    scope: '/',
+    start_url: brandCode ? `/login?code=${brandCode}` : '/dashboard',
+    icons,
+    shortcuts: [
+      { name: 'Dashboard', url: '/dashboard', description: 'Go to dashboard' },
+      { name: 'Send Payment', url: '/payments/new', description: 'Send a new payment' },
+      { name: 'Payments', url: '/payments', description: 'View all payments' },
+    ],
+  };
+};
+
 export const findClientByCode = async (code) => repo.findClientByCode(code);
 
 export const isCodeTaken = async (code, exceptId) => repo.isCodeTaken(code, exceptId);
@@ -469,17 +517,34 @@ export const createSubClient = async (tenantId, parentUserId, { email, role, fir
   }
 
   const passwordHash = await bcrypt.hash(uuidv4(), 10);
-  const user = await repo.createUser({
-    tenant_id: tenantId,
-    parent_user_id: parentUserId,
-    email,
-    role,
-    first_name: firstName || null,
-    last_name: lastName || null,
-    password_hash: passwordHash,
-    status: 'invited',
-    kyc_status: 'pending',
-  });
+  let user;
+  try {
+    user = await db.transaction(async (trx) => {
+      // Sub-client roles are optional templates, so a tenant may not have this one
+      // yet. Without it the invited user would sign in with no permissions.
+      if (!(await repo.findRoleByKey(tenantId, role, trx))) {
+        const { name, description, permissions } = ROLE_TEMPLATES[role];
+        await repo.createRoleMeta(tenantId, { key: role, name, description }, trx);
+        await repo.setRolePermissions(tenantId, role, permissions, trx);
+      }
+      return repo.createUser({
+        tenant_id: tenantId,
+        parent_user_id: parentUserId,
+        email,
+        role,
+        first_name: firstName || null,
+        last_name: lastName || null,
+        password_hash: passwordHash,
+        status: 'invited',
+        kyc_status: 'pending',
+      }, trx);
+    });
+  } catch (err) {
+    if (err.code === '23505' && err.constraint === 'users_tenant_id_email_unique') {
+      throw new AppError('CONFLICT', 'A user with this email already exists', 409);
+    }
+    throw err;
+  }
 
   const token = randomBytes(32).toString('hex');
   await redis.setex(`invite:${token}`, 72 * 3600, user.id);
