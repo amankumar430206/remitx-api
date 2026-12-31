@@ -57,6 +57,8 @@ router.get('/tenants/:id/kyc/:userId/documents/:storedAs', authenticate, authori
 
 // ─── Per-client branding ──────────────────────────────────────────────────────
 router.get('/global-theme',                            authenticate, authorize('tenants:view'),   ctrl.getGlobalTheme);
+// '*:*' is held by super admins only
+router.put('/global-theme/source',                     authenticate, authorize('*:*'),            ctrl.setGlobalBrandingSource);
 router.get('/tenants/:id/branding',                    authenticate, authorize('tenants:view'),   ctrl.getClientTheme);
 router.put('/tenants/:id/branding',                    authenticate, authorize('tenants:update'), ctrl.updateClientTheme);
 router.delete('/tenants/:id/branding',                 authenticate, authorize('tenants:update'), ctrl.resetClientTheme);

@@ -10,7 +10,7 @@ import { writeAudit } from '../../shared/utils/audit.js';
 import { multiply, divide, isLessThan, isGreaterThan } from '../../shared/utils/money.js';
 import { creditAccount } from '../accounts/index.js';
 import { insertStatusHistory } from '../payments/index.js';
-import { seedRoleDefaults, getTenantTheme, getGlobalTheme, updateTheme, resetTenantTheme, setLogo, removeLogo, setFavicon, removeFavicon, getBrandingForEdit, reissueInvite, isCodeTaken, isHostTaken } from '../tenants/index.js';
+import { seedRoleDefaults, getTenantTheme, getGlobalTheme, updateTheme, resetTenantTheme, setLogo, removeLogo, setFavicon, removeFavicon, getBrandingForEdit, setGlobalSource, reissueInvite, isCodeTaken, isHostTaken } from '../tenants/index.js';
 import { getKycDocumentFile } from '../compliance/index.js';
 import * as repo from './admin.repository.js';
 
@@ -405,6 +405,13 @@ export const processPayment = async (paymentId, { action, notes, providerRef }, 
 // ─── Per-client branding ──────────────────────────────────────────────────────
 
 // The platform workspace's id lets the same editor serve global and client branding
+export const setGlobalBrandingSource = async (tenantId, actorId, req) => {
+  await setGlobalSource(tenantId);
+  const platformId = await repo.getPlatformTenantId();
+  writeAudit({ tenantId: platformId, actorId, action: 'branding.global_source_changed', resourceType: 'tenant', resourceId: tenantId ?? platformId, req });
+  return getGlobalThemeForAdmin();
+};
+
 export const getGlobalThemeForAdmin = async () => ({
   ...(await getGlobalTheme()),
   tenantId: await repo.getPlatformTenantId(),

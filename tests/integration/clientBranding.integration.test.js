@@ -107,21 +107,20 @@ test('blank fields follow the global branding, and set ones override it', async 
   await put({ primaryColor: '#0f766e' });
 });
 
-test('the global switch keeps the client values but does not use them', async () => {
-  const url = `/api/v1/admin/tenants/${client.id}/branding`;
-  const put = (body) => request(app).put(url).set(HEADER).set('Authorization', `Bearer ${token}`).send(body);
-  const get = async () => (await request(app).get(url)
-    .set(HEADER).set('Authorization', `Bearer ${token}`)).body.data;
+test('a super admin can make a client\'s branding the global one, and undo it', async () => {
+  const choose = (tenantId, auth = token) => request(app).put('/api/v1/admin/global-theme/source')
+    .set(HEADER).set('Authorization', `Bearer ${auth}`).send({ tenantId });
+  const before = await branding();
 
-  expect((await get()).useGlobalBranding).toBe(false);
-  expect((await put({ useGlobalBranding: true })).status).toBe(200);
-  const on = await get();
-  expect(on).toMatchObject({ useGlobalBranding: true, tenantName: 'Flypass Global', logoUrl: on.inherited.logoUrl });
-  expect(on.own.primaryColor).toBe('#0f766e');
-  expect((await branding({ code: CODE })).primaryColor).toBe(on.inherited.primaryColor);
+  const { body } = await request(app).post('/api/v1/auth/login').set(HEADER)
+    .send({ email: 'cadmin@remitx.com', password: 'Test@1234!' });
+  expect((await choose(client.id, body.data.accessToken)).status).toBe(403);
 
-  await put({ useGlobalBranding: false });
-  expect((await branding({ code: CODE })).primaryColor).toBe('#0f766e');
+  expect((await choose(client.id)).status).toBe(200);
+  expect(await branding()).toMatchObject({ primaryColor: '#0f766e', tenantName: 'Flypass Global', brandCode: null });
+
+  expect((await choose(null)).status).toBe(200);
+  expect(await branding()).toEqual(before);
 });
 
 test('a code cannot take another workspace ID', async () => {

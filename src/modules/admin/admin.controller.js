@@ -376,7 +376,6 @@ const brandingSchema = Joi.object({
   primaryColor: text, secondaryColor: text, companyName: text, fontFamily: text, logoUrl: text,
   loginHeadline: text, loginMessage: text, supportEmail: text, termsUrl: text, privacyUrl: text,
   loginHighlights: Joi.array().items(Joi.string().allow('')).allow(null).optional(),
-  useGlobalBranding: Joi.boolean().optional(),
 }).min(1);
 
 export const uploadClientFavicon = async (req, res) => {
@@ -386,6 +385,15 @@ export const uploadClientFavicon = async (req, res) => {
 
 export const removeClientFavicon = async (req, res) => {
   const data = await service.removeClientFavicon(req.params.id);
+  res.json({ success: true, data, requestId: req.id });
+};
+
+const globalSourceSchema = Joi.object({ tenantId: Joi.string().uuid().allow(null).required() });
+
+export const setGlobalBrandingSource = async (req, res) => {
+  const { error, value } = globalSourceSchema.validate(req.body);
+  if (error) throw new AppError('VALIDATION_ERROR', error.details[0].message, 400);
+  const data = await service.setGlobalBrandingSource(value.tenantId, req.user.sub, req);
   res.json({ success: true, data, requestId: req.id });
 };
 

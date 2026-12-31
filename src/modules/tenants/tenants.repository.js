@@ -101,7 +101,6 @@ export const resetThemeFields = async (tenantId, trx = db) => {
         support_email:   null,
         terms_url:       null,
         privacy_url:     null,
-        use_global_branding: null,
         updated_at:      new Date(),
       });
   }

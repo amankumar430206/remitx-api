@@ -133,9 +133,24 @@ const PLATFORM_SLUG = 'remitx';
 const codeOf = (client) =>
   (client && client.slug !== PLATFORM_SLUG ? client.brand_code ?? client.slug : null);
 
+// The global branding: the platform's own settings, with the chosen client's laid over them.
+// exceptId leaves that client out, to show what it would inherit.
+const resolveGlobal = async (exceptId) => {
+  const platform = await repo.findGlobalThemeConfig();
+  const sourceId = platform?.global_source_tenant_id;
+  const source = sourceId ? await repo.findTenantById(sourceId) : null;
+  if (!source || source.id === exceptId) return { row: platform, platform, source };
+
+  const config = await repo.findThemeConfig(source.id);
+  const row = {};
+  for (const field of INHERITED_FIELDS) row[field] = config?.[field] || platform?.[field] || null;
+  row.company_name = config?.company_name || source.name;
+  return { row, platform, source };
+};
+
 // withoutOwn gives what the workspace would show if it set nothing itself
 const buildTheme = async (tenant, { withoutOwn = false } = {}) => {
-  const globalConfig = await repo.findGlobalThemeConfig();
+  const { row: globalConfig } = await resolveGlobal(tenant?.id);
   if (!tenant || tenant.slug === PLATFORM_SLUG) {
     const row = (withoutOwn ? null : globalConfig) ?? DEFAULT_THEME;
     return { row, config: globalConfig, brandCode: null };
@@ -143,10 +158,8 @@ const buildTheme = async (tenant, { withoutOwn = false } = {}) => {
 
   const parent = tenant.parent_tenant_id ? await repo.findTenantById(tenant.parent_tenant_id) : null;
   const config = await repo.findThemeConfig(tenant.id);
-  // Switched to global: saved values are kept but not used, the parent's included
-  const own = withoutOwn || config?.use_global_branding ? null : config;
-  const saved = parent && !config?.use_global_branding ? await repo.findThemeConfig(parent.id) : null;
-  const parentConfig = saved?.use_global_branding ? null : saved;
+  const own = withoutOwn ? null : config;
+  const parentConfig = parent ? await repo.findThemeConfig(parent.id) : null;
 
   const row = {};
   for (const field of INHERITED_FIELDS) {
@@ -165,8 +178,8 @@ export const getTenantTheme = async (tenantId) => {
   return {
     ...formatTheme(row),
     brandCode,
-    hasCustomTheme: !config?.use_global_branding && rowHasCustomTheme(config),
-    hasOwnLogo: !config?.use_global_branding && !!config?.logo_url,
+    hasCustomTheme: rowHasCustomTheme(config),
+    hasOwnLogo: !!config?.logo_url,
   };
 };
 
@@ -193,8 +206,13 @@ export const getBrandingForEdit = async (tenantId) => {
   if (!config?.secondary_color) own.secondaryColor = null;
   if (!config?.company_name) own.tenantName = null;
   if (!config?.font_family) own.fontFamily = null;
-  const useGlobalBranding = config?.use_global_branding ?? !rowHasCustomTheme(config);
-  return { ...theme, useGlobalBranding, own, inherited: formatTheme(inherited) };
+  const { source } = await resolveGlobal();
+  const globalSource = source ? { id: source.id, name: source.name } : null;
+  // The global editor shows the platform's own images, not the chosen client's
+  const images = tenant?.slug === PLATFORM_SLUG
+    ? { logoUrl: config?.logo_url ?? null, faviconUrl: config?.favicon_url ?? null }
+    : {};
+  return { ...theme, ...images, effective: theme, own, inherited: formatTheme(inherited), globalSource };
 };
 
 export const findClientByCode = async (code) => repo.findClientByCode(code);
@@ -211,6 +229,19 @@ export const getGlobalTheme = async () => {
   if (!globalConfig) return { ...formatTheme(DEFAULT_THEME), hasCustomTheme: false };
   const { webhook_secret, ...safe } = globalConfig;
   return { ...formatTheme(safe), hasCustomTheme: rowHasCustomTheme(globalConfig) };
+};
+
+// Makes a client's branding the global one, or with null goes back to the platform's own.
+export const setGlobalSource = async (tenantId) => {
+  const platformId = (await repo.findTenantBySlug(PLATFORM_SLUG)).id;
+  if (tenantId) {
+    const client = await repo.findTenantById(tenantId);
+    if (!client) throw new AppError('NOT_FOUND', 'Tenant not found', 404);
+    if (client.id === platformId || client.parent_tenant_id) {
+      throw new AppError('VALIDATION_ERROR', 'Only a client\'s branding can be made global', 400);
+    }
+  }
+  await repo.upsertThemeConfig(platformId, { global_source_tenant_id: tenantId });
 };
 
 // Reset a tenant's branding to global inheritance (nulls theme columns).
@@ -310,10 +341,6 @@ export const updateTheme = async (tenantId, payload) => {
     data.login_highlights = lines.length ? lines : null;
   }
 
-  // Saving any value means the workspace wants its own branding
-  if (payload.useGlobalBranding !== undefined) data.use_global_branding = payload.useGlobalBranding === true;
-  else if (Object.keys(data).length) data.use_global_branding = false;
-
   if (Object.keys(data).length) await repo.upsertThemeConfig(tenantId, data);
   return getTenantTheme(tenantId);
 };
@@ -336,7 +363,6 @@ const setImage = (column) => async (tenantId, file) => {
 
   await repo.upsertThemeConfig(tenantId, {
     [column]: `data:${type.mime};base64,${file.buffer.toString('base64')}`,
-    use_global_branding: false,
   });
   return getTenantTheme(tenantId);
 };
