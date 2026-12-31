@@ -44,6 +44,20 @@ export const getTheme = async (req, res) => {
   res.json({ success: true, data: theme, requestId: req.id });
 };
 
+const brandingQuerySchema = Joi.object({
+  code: Joi.string().lowercase().pattern(/^[a-z0-9-]{1,64}$/),
+  tenant: Joi.string().lowercase().pattern(/^[a-z0-9-]{1,64}$/),
+  // window.location.hostname: the web app sends it, as a proxy may replace the Host header
+  host: Joi.string().lowercase().max(253),
+});
+
+export const getBranding = async (req, res) => {
+  const { error, value } = brandingQuerySchema.validate(req.query);
+  if (error) throw error;
+  const data = await service.getPublicBranding(value);
+  res.json({ success: true, data, requestId: req.id });
+};
+
 export const getWebhookConfig = async (req, res) => {
   const data = await service.getWebhookConfig(req.user.tenantId);
   res.json({ success: true, data });

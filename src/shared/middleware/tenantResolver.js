@@ -7,6 +7,9 @@ import { AppError } from '../errors/AppError.js';
 const TENANT_OPTIONAL = new Set(['/auth/login', '/auth/mfa/challenge', '/auth/password/reset-request', '/auth/register', '/auth/signup-status', '/auth/register/verify']);
 
 export const tenantResolver = async (req, res, next) => {
+  // Public branding names its client in the query, so no workspace applies
+  if (req.path === '/tenants/branding') return next();
+
   if (!req.headers['x-tenant-slug'] && TENANT_OPTIONAL.has(req.path.replace(/\/+$/, ''))) {
     return next();
   }

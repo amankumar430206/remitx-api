@@ -21,7 +21,11 @@ const sendMail = jest.fn();
 
 jest.unstable_mockModule('../../config/database.js', () => ({ default: db }));
 jest.unstable_mockModule('../../config/redis.js', () => ({ default: redis }));
-jest.unstable_mockModule('../tenants/index.js', () => ({ seedRoleDefaults: jest.fn() }));
+jest.unstable_mockModule('../tenants/index.js', () => ({
+  seedRoleDefaults: jest.fn(),
+  findClientByCode: jest.fn(),
+  getBrandCode: jest.fn(),
+}));
 jest.unstable_mockModule('../../shared/utils/mailer.js', () => ({ sendMail }));
 jest.unstable_mockModule('./auth.repository.js', () => ({
   getRolePermissions: jest.fn().mockResolvedValue([]),

@@ -12,6 +12,11 @@ const createTenantSchema = Joi.object({
 
 const updateTenantSchema = Joi.object({
   name: Joi.string().max(256).optional(),
+  brandCode: Joi.string().lowercase().pattern(/^[a-z0-9-]+$/).min(2).max(64).optional().allow(null),
+  allowLinkedSignup: Joi.boolean().optional(),
+  // Host names or IP addresses only: no scheme, port or path
+  brandHosts: Joi.array().max(10).unique().optional()
+    .items(Joi.string().lowercase().max(253).pattern(/^([a-z0-9.-]+|\[[0-9a-f:]+\])$/, 'domain or IP address')),
 });
 
 const corridorSchema = Joi.array().items(Joi.object({

@@ -117,23 +117,65 @@ const rowHasCustomTheme = (row) =>
   !!(row && (row.primary_color || row.secondary_color || row.logo_url ||
              row.company_name  || row.font_family));
 
-// Fields a tenant has not set fall back to the platform's, one by one, so that
-// uploading only a logo does not discard the colours the tenant was inheriting.
-const INHERITED_FIELDS = ['primary_color', 'secondary_color', 'logo_url', 'company_name', 'font_family'];
+// Fields a workspace has not set fall back one by one: to its client's (for a
+// workspace created through a client's signup link), then to the platform's.
+const INHERITED_FIELDS = ['primary_color', 'secondary_color', 'logo_url', 'favicon_url', 'company_name', 'font_family'];
 
-export const getTenantTheme = async (tenantId) => {
-  const config = await repo.findThemeConfig(tenantId);
+const PLATFORM_SLUG = 'remitx';
+
+const codeOf = (client) =>
+  (client && client.slug !== PLATFORM_SLUG ? client.brand_code ?? client.slug : null);
+
+const buildTheme = async (tenant) => {
   const globalConfig = await repo.findGlobalThemeConfig();
-  const hasCustomTheme = rowHasCustomTheme(config);
-
-  const row = hasCustomTheme ? { ...config } : { ...(globalConfig ?? DEFAULT_THEME) };
-  if (hasCustomTheme) {
-    for (const field of INHERITED_FIELDS) row[field] = config[field] || globalConfig?.[field] || null;
+  if (!tenant || tenant.slug === PLATFORM_SLUG) {
+    return { row: globalConfig ?? DEFAULT_THEME, config: globalConfig, brandCode: null };
   }
 
-  // formatTheme picks public fields only, so webhook_secret never leaves here
-  return { ...formatTheme(row), hasCustomTheme, hasOwnLogo: !!config?.logo_url };
+  const parent = tenant.parent_tenant_id ? await repo.findTenantById(tenant.parent_tenant_id) : null;
+  const config = await repo.findThemeConfig(tenant.id);
+  const parentConfig = parent ? await repo.findThemeConfig(parent.id) : null;
+
+  const row = {};
+  for (const field of INHERITED_FIELDS) {
+    row[field] = config?.[field] || parentConfig?.[field] || globalConfig?.[field] || null;
+  }
+  // A client is never shown under the platform's name
+  row.company_name = config?.company_name || parentConfig?.company_name || (parent ?? tenant).name;
+
+  return { row, config, brandCode: codeOf(parent ?? tenant) };
 };
+
+export const getTenantTheme = async (tenantId) => {
+  const { row, config, brandCode } = await buildTheme(await repo.findTenantById(tenantId));
+
+  // formatTheme picks public fields only, so webhook_secret never leaves here
+  return {
+    ...formatTheme(row),
+    brandCode,
+    hasCustomTheme: rowHasCustomTheme(config),
+    hasOwnLogo: !!config?.logo_url,
+  };
+};
+
+// Branding for signed-out pages: the link's code (or an invite's workspace), else the
+// domain or IP the page was opened on, else the platform's.
+export const getPublicBranding = async ({ code, tenant: slug, host }) => {
+  let tenant = null;
+  if (code) tenant = await repo.findClientByCode(code);
+  else if (slug) tenant = await repo.findTenantBySlug(slug);
+  if (!tenant && host) tenant = await repo.findClientByHost(host);
+  const { row, brandCode } = await buildTheme(tenant);
+  return { ...formatTheme(row), brandCode };
+};
+
+export const findClientByCode = async (code) => repo.findClientByCode(code);
+
+export const isCodeTaken = async (code, exceptId) => repo.isCodeTaken(code, exceptId);
+
+export const isHostTaken = async (hosts, exceptId) => repo.isHostTaken(hosts, exceptId);
+
+export const getBrandCode = (client) => codeOf(client);
 
 // Returns the platform-wide default theme (the RemitX tenant's branding).
 export const getGlobalTheme = async () => {

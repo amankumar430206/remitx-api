@@ -6,7 +6,7 @@ export const findAccountsByEmail = async (email, tenantId, trx = db) => {
   const query = trx('users as u')
     .join('tenants as t', 't.id', 'u.tenant_id')
     .where('u.email', email)
-    .select('u.*', 't.slug as tenant_slug', 't.name as tenant_name', 't.status as tenant_status');
+    .select('u.*', 't.slug as tenant_slug', 't.name as tenant_name', 't.status as tenant_status', 't.parent_tenant_id as tenant_parent_id');
   return tenantId ? query.where('u.tenant_id', tenantId) : query;
 };
 

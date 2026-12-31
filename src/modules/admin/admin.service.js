@@ -10,7 +10,7 @@ import { writeAudit } from '../../shared/utils/audit.js';
 import { multiply, divide, isLessThan, isGreaterThan } from '../../shared/utils/money.js';
 import { creditAccount } from '../accounts/index.js';
 import { insertStatusHistory } from '../payments/index.js';
-import { seedRoleDefaults, getTenantTheme, getGlobalTheme, updateTheme, resetTenantTheme, setLogo, removeLogo, reissueInvite } from '../tenants/index.js';
+import { seedRoleDefaults, getTenantTheme, getGlobalTheme, updateTheme, resetTenantTheme, setLogo, removeLogo, reissueInvite, isCodeTaken, isHostTaken } from '../tenants/index.js';
 import { getKycDocumentFile } from '../compliance/index.js';
 import * as repo from './admin.repository.js';
 
@@ -25,6 +25,8 @@ export const getTenant = async (id) => {
 };
 
 export const createTenant = async ({ slug, name, adminEmail }, actorId, req) => {
+  if (await isCodeTaken(slug)) throw new AppError('CONFLICT', 'This workspace ID is already taken', 409);
+
   return db.transaction(async (trx) => {
     // 1. Create tenant
     const tenant = await repo.createTenant({ slug, name, status: 'active' }, trx);
@@ -60,7 +62,23 @@ export const createTenant = async ({ slug, name, adminEmail }, actorId, req) => 
   });
 };
 
-export const updateTenant = async (id, data, actorId, req) => {
+export const updateTenant = async (id, { brandCode, allowLinkedSignup, brandHosts, ...data }, actorId, req) => {
+  if ([brandCode, allowLinkedSignup, brandHosts].some((v) => v !== undefined)) {
+    const current = await repo.findTenantById(id);
+    if (!current) throw new AppError('NOT_FOUND', 'Tenant not found', 404);
+    if (current.slug === 'remitx' || current.parent_tenant_id) {
+      throw new AppError('VALIDATION_ERROR', 'Only a client workspace can have a code or linked signup', 400);
+    }
+    if (brandCode && (brandCode === 'remitx' || await isCodeTaken(brandCode, id))) {
+      throw new AppError('CONFLICT', 'This code is already in use', 409);
+    }
+    if (brandHosts?.length && await isHostTaken(brandHosts, id)) {
+      throw new AppError('CONFLICT', 'A domain or IP address here belongs to another client', 409);
+    }
+    if (brandHosts !== undefined) data.brand_hosts = brandHosts;
+    if (brandCode !== undefined) data.brand_code = brandCode;
+    if (allowLinkedSignup !== undefined) data.allow_linked_signup = allowLinkedSignup;
+  }
   const tenant = await repo.updateTenant(id, data);
   if (!tenant) throw new AppError('NOT_FOUND', 'Tenant not found', 404);
   writeAudit({ tenantId: id, actorId, action: 'tenant.updated', resourceType: 'tenant', resourceId: id, req });

@@ -441,10 +441,6 @@ export const createThemeConfig = async (tenantId, trx = db) => {
   await trx('tenant_theme_configs')
     .insert({
       tenant_id: tenantId,
-      primary_color: '#1a56db',
-      secondary_color: '#7e3af2',
-      company_name: 'RemitX',
-      font_family: 'Inter',
     })
     .onConflict('tenant_id')
     .ignore();

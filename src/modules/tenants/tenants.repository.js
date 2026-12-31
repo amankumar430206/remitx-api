@@ -6,6 +6,31 @@ export const findTenantById = async (id, trx = db) =>
 export const findTenantBySlug = async (slug, trx = db) =>
   trx('tenants').where({ slug }).first();
 
+// A client is a top-level workspace other than the platform. Its code is brand_code,
+// or the workspace ID when none is set.
+const clients = (trx) =>
+  trx('tenants').whereNull('parent_tenant_id').where('status', 'active').whereNot('slug', 'remitx');
+
+export const findClientByCode = async (code, trx = db) =>
+  clients(trx)
+    .where((q) => q.where('brand_code', code)
+      .orWhere((s) => s.whereNull('brand_code').where('slug', code)))
+    .first();
+
+export const findClientByHost = async (host, trx = db) =>
+  clients(trx).whereRaw('? = ANY(brand_hosts)', [host]).first();
+
+// A domain or IP can show only one client, so none may be listed twice
+export const isHostTaken = async (hosts, exceptId, trx = db) =>
+  Boolean(await trx('tenants').whereRaw('brand_hosts && ?::text[]', [hosts]).whereNot('id', exceptId).first());
+
+// True when another workspace already answers to this value
+export const isCodeTaken = async (code, exceptId, trx = db) => {
+  const query = trx('tenants').where((q) => q.where('slug', code).orWhere('brand_code', code));
+  if (exceptId) query.whereNot('id', exceptId);
+  return Boolean(await query.first());
+};
+
 export const findThemeConfig = async (tenantId, trx = db) =>
   trx('tenant_theme_configs').where({ tenant_id: tenantId }).first();
 

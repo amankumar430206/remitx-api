@@ -11,7 +11,7 @@ import { logger } from '../../shared/utils/logger.js';
 import { sendMail } from '../../shared/utils/mailer.js';
 import * as repo from './auth.repository.js';
 import { RESERVED_SLUGS } from './reservedSlugs.js';
-import { seedRoleDefaults } from '../tenants/index.js';
+import { seedRoleDefaults, findClientByCode, getBrandCode } from '../tenants/index.js';
 
 const BCRYPT_ROUNDS = 12;
 const REFRESH_TTL_DAYS = config.jwtRefreshTtlDays;
@@ -53,7 +53,7 @@ const issueRefreshToken = async (userId, tenantId) => {
   return raw;
 };
 
-export const login = async ({ email, password, mfaCode, tenantId }) => {
+export const login = async ({ email, password, mfaCode, tenantId, code }) => {
   const accounts = await repo.findAccountsByEmail(email, tenantId);
   const matches = [];
   for (const account of accounts) {
@@ -68,9 +68,17 @@ export const login = async ({ email, password, mfaCode, tenantId }) => {
     throw new AppError('UNAUTHORIZED', 'Account is not active', 401);
   }
 
-  const available = active.filter((a) => a.tenant_status === 'active');
+  let available = active.filter((a) => a.tenant_status === 'active');
   if (!available.length) {
     throw new AppError('TENANT_INACTIVE', 'Tenant is not active', 403);
+  }
+
+  // On a client's link, list only that client's workspaces when the password opens one,
+  // so other clients are not named on its page.
+  if (code && available.length > 1) {
+    const client = await findClientByCode(code);
+    const own = available.filter((a) => client && (a.tenant_id === client.id || a.tenant_parent_id === client.id));
+    if (own.length) available = own;
   }
 
   // Same email and password in several workspaces. Only listed once the password is proven.
@@ -83,7 +91,7 @@ export const login = async ({ email, password, mfaCode, tenantId }) => {
     );
   }
 
-  const { tenant_slug: tenantSlug, tenant_name, tenant_status, ...user } = available[0];
+  const { tenant_slug: tenantSlug, tenant_name, tenant_status, tenant_parent_id, ...user } = available[0];
 
   if (user.mfa_enabled) {
     if (!mfaCode) {
@@ -307,31 +315,43 @@ export const getSignupStatus = () => ({
     && (config.nodeEnv !== 'production' || Boolean(config.smtpHost && config.appUrl)),
 });
 
+const signupClosed = () => new AppError('SIGNUP_DISABLED', 'Public signup is not available', 403);
+
 const assertSignupOpen = () => {
-  if (!getSignupStatus().enabled) {
-    throw new AppError('SIGNUP_DISABLED', 'Public signup is not available', 403);
-  }
+  if (!getSignupStatus().enabled) throw signupClosed();
+};
+
+// Through a client's link, the client must have signup switched on as well
+export const getClientSignupStatus = async (code) => {
+  const client = await findClientByCode(code);
+  return { enabled: getSignupStatus().enabled && Boolean(client?.allow_linked_signup) };
 };
 
 const slugTaken = () => new AppError('CONFLICT', 'This workspace ID is already taken', 409);
 
 const assertSlugAvailable = async (slug) => {
-  if (RESERVED_SLUGS.has(slug) || await db('tenants').where({ slug }).first()) throw slugTaken();
+  if (RESERVED_SLUGS.has(slug)) throw slugTaken();
+  const taken = await db('tenants').where((q) => q.where('slug', slug).orWhere('brand_code', slug)).first();
+  if (taken) throw slugTaken();
 };
 
 // Nothing is written to the database until the emailed link is used
-export const register = async ({ slug, companyName, email, password, firstName, lastName, phone }) => {
+export const register = async ({ slug, companyName, email, password, firstName, lastName, phone, code }) => {
   assertSignupOpen();
+  // A link that names a client never falls back to an unlinked workspace
+  const client = code ? await findClientByCode(code) : null;
+  if (code && !client?.allow_linked_signup) throw signupClosed();
   await assertSlugAvailable(slug);
 
   const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
   const token = randomToken(32);
   const key = `signup:${sha256(token)}`;
   await redis.setex(key, SIGNUP_TTL_HOURS * 3600, JSON.stringify({
-    slug, companyName, email, passwordHash, firstName, lastName, phone,
+    slug, companyName, email, passwordHash, firstName, lastName, phone, parentTenantId: client?.id,
   }));
 
-  const link = `${config.appUrl}/onboard?verify=${token}`;
+  const brand = client ? `&code=${getBrandCode(client)}` : '';
+  const link = `${config.appUrl}/onboard?verify=${token}${brand}`;
   if (config.nodeEnv === 'development') {
     logger.info({ link }, 'DEV ONLY: signup confirmation link');
   }
@@ -362,25 +382,23 @@ export const verifyRegistration = async (token) => {
   if (!pending) {
     throw new AppError('SIGNUP_LINK_EXPIRED', 'This confirmation link has expired or was already used', 401);
   }
-  const { slug, companyName, email, passwordHash, firstName, lastName, phone } = JSON.parse(pending);
+  const { slug, companyName, email, passwordHash, firstName, lastName, phone, parentTenantId } = JSON.parse(pending);
   await assertSlugAvailable(slug);
+  if (parentTenantId) {
+    const parent = await db('tenants').where({ id: parentTenantId }).first();
+    if (parent?.status !== 'active' || !parent.allow_linked_signup) throw signupClosed();
+  }
 
   let user;
   let tenant;
   try {
     await db.transaction(async (trx) => {
       [tenant] = await trx('tenants')
-        .insert({ slug, name: companyName, status: 'active' })
+        .insert({ slug, name: companyName, status: 'active', parent_tenant_id: parentTenantId ?? null })
         .returning('*');
 
-      await trx('tenant_theme_configs').insert({
-        tenant_id: tenant.id,
-        primary_color: '#1a56db',
-        secondary_color: '#7e3af2',
-        company_name: companyName,
-        font_family: 'Inter',
-        webhook_enabled: false,
-      });
+      // No look of its own: branding is inherited until someone sets it
+      await trx('tenant_theme_configs').insert({ tenant_id: tenant.id, webhook_enabled: false });
 
       await seedRoleDefaults(tenant.id, trx);
 

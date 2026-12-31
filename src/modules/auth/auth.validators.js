@@ -12,6 +12,8 @@ export const loginSchema = Joi.object({
   email: Joi.string().email().required(),
   password: Joi.string().required(),
   mfaCode: Joi.string().length(6).optional(),
+  // Set when signing in through a client's link
+  code: Joi.string().lowercase().pattern(/^[a-z0-9-]{1,64}$/).optional(),
 });
 
 export const refreshSchema = Joi.object({
@@ -53,6 +55,8 @@ export const registerSchema = Joi.object({
   firstName: Joi.string().min(1).max(128).required(),
   lastName: Joi.string().min(1).max(128).required(),
   phone: Joi.string().max(32).optional().allow(''),
+  // Set when signing up through a client's link
+  code: Joi.string().lowercase().pattern(/^[a-z0-9-]{1,64}$/).optional(),
 });
 
 export const registerVerifySchema = Joi.object({
