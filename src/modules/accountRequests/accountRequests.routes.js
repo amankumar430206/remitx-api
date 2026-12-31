@@ -21,6 +21,7 @@ router.post('/:id/receipt',  authenticate, create, validateUUID('id'), receiptUp
 router.post('/:id/cancel',   authenticate, create, validateUUID('id'), ctrl.cancel);
 
 // Owner or reviewer; checked in the service
+router.get('/:id',             authenticate, validateUUID('id'), ctrl.detail);
 router.get('/:id/receipt',     authenticate, validateUUID('id'), ctrl.receipt);
 router.post('/:id/approve',    authenticate, review, validateUUID('id'), ctrl.approve);
 router.post('/:id/reject',     authenticate, review, validateUUID('id'), ctrl.reject);

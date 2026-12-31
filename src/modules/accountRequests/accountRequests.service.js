@@ -172,6 +172,16 @@ export const listForReview = async (user, { status, page, limit }) => {
   return { data, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
 };
 
+// The owner always sees their own request; reviewers also see the others in their scope
+export const getDetail = async (id, user, canReview) => {
+  const own = await repo.findRequestDetail(id, user.tenantId);
+  if (own?.user_id === user.sub) return own;
+
+  const request = canReview ? await repo.findRequestDetail(id, reviewScope(user)) : null;
+  if (!request) throw new AppError('NOT_FOUND', 'Request not found', 404);
+  return request;
+};
+
 export const getReceipt = async (id, user, canReview) => {
   const request = canReview
     ? await repo.findRequestForReview(id, reviewScope(user))

@@ -78,6 +78,12 @@ describe('paid account requests', () => {
     expect(res.body.data.total_fee).toBe('35.00000000');
     expect(res.body.data.bank_details.accountNumber).toBe('12345678');
     id = res.body.data.id;
+
+    for (const viewer of [admin, superAdmin]) {
+      const one = await as(viewer, 'get', `${API}/${id}`);
+      expect(one.status).toBe(200);
+      expect(one.body.data.user_email).toBe('cadmin@remitx.com');
+    }
   });
 
   test('a second first-time request is refused', async () => {

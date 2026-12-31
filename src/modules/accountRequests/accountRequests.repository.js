@@ -23,6 +23,17 @@ export const findRequestForReview = (id, tenantId, trx = db) => {
   return q.first();
 };
 
+export const findRequestDetail = (id, tenantId) => {
+  const q = db('account_requests as r')
+    .join('users as u', 'u.id', 'r.user_id')
+    .join('tenants as t', 't.id', 'r.tenant_id')
+    .where('r.id', id)
+    .select('r.*', 'u.email as user_email', 't.name as tenant_name')
+    .first();
+  if (tenantId) q.where('r.tenant_id', tenantId);
+  return q;
+};
+
 export const listOpenByUser = (userId, tenantId, trx = db) =>
   trx('account_requests').where({ user_id: userId, tenant_id: tenantId }).whereIn('status', OPEN);
 

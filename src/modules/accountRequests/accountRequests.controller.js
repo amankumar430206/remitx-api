@@ -28,10 +28,14 @@ export const uploadReceipt = async (req, res) => {
 export const cancel = async (req, res) =>
   send(req, res, await service.cancelRequest(req.params.id, req.user.sub, req.user.tenantId, req));
 
+const canReview = ({ permissions = [] }) =>
+  permissions.some((p) => ['*:*', 'account_requests:*', 'account_requests:review'].includes(p));
+
+export const detail = async (req, res) =>
+  send(req, res, await service.getDetail(req.params.id, req.user, canReview(req.user)));
+
 export const receipt = async (req, res) => {
-  const { permissions = [] } = req.user;
-  const canReview = permissions.some((p) => ['*:*', 'account_requests:*', 'account_requests:review'].includes(p));
-  const { filePath, mimetype } = await service.getReceipt(req.params.id, req.user, canReview);
+  const { filePath, mimetype } = await service.getReceipt(req.params.id, req.user, canReview(req.user));
   res.setHeader('Content-Type', mimetype);
   res.setHeader('Content-Disposition', 'inline');
   res.sendFile(filePath);
