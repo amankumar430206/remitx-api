@@ -92,6 +92,7 @@ export const resetThemeFields = async (tenantId, trx = db) => {
         primary_color:   null,
         secondary_color: null,
         logo_url:        null,
+        logo_white_on_dark: null,
         company_name:    null,
         font_family:     null,
         favicon_url:     null,

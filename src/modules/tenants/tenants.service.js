@@ -107,6 +107,7 @@ const formatTheme = (row) => ({
   primaryColor:   row.primary_color   ?? DEFAULT_THEME.primary_color,
   secondaryColor: row.secondary_color ?? DEFAULT_THEME.secondary_color,
   logoUrl:        row.logo_url        ?? null,
+  logoWhiteOnDark: row.logo_white_on_dark ?? true,
   faviconUrl:     row.favicon_url     ?? null,
   tenantName:     row.company_name    ?? DEFAULT_THEME.company_name,
   fontFamily:     row.font_family     ?? DEFAULT_THEME.font_family,
@@ -120,7 +121,12 @@ const formatTheme = (row) => ({
 
 // A tenant "has custom theme" when their row exists AND at least one visual
 // field is non-null (i.e. not wiped by a reset).
-const rowHasCustomTheme = (row) => !!row && INHERITED_FIELDS.some((field) => row[field]);
+const rowHasCustomTheme = (row) =>
+  !!row && (INHERITED_FIELDS.some((field) => row[field]) || row.logo_white_on_dark != null);
+
+// Kept apart from INHERITED_FIELDS: false is a choice, which the || fallback would skip over
+const inheritedFlag = (...rows) =>
+  rows.map((row) => row?.logo_white_on_dark).find((value) => value != null) ?? null;
 
 // Fields a workspace has not set fall back one by one: to its client's (for a
 // workspace created through a client's signup link), then to the platform's.
@@ -146,6 +152,7 @@ const resolveGlobal = async (exceptId) => {
   const row = {};
   for (const field of INHERITED_FIELDS) row[field] = config?.[field] || platform?.[field] || null;
   row.company_name = config?.company_name || source.name;
+  row.logo_white_on_dark = inheritedFlag(config, platform);
   return { row, platform, source };
 };
 
@@ -166,6 +173,7 @@ const buildTheme = async (tenant, { withoutOwn = false } = {}) => {
   for (const field of INHERITED_FIELDS) {
     row[field] = own?.[field] || parentConfig?.[field] || globalConfig?.[field] || null;
   }
+  row.logo_white_on_dark = inheritedFlag(own, parentConfig, globalConfig);
   // A client is never shown under the platform's name
   row.company_name = own?.company_name || parentConfig?.company_name || (parent ?? tenant).name;
 
@@ -207,6 +215,7 @@ export const getBrandingForEdit = async (tenantId) => {
   if (!config?.secondary_color) own.secondaryColor = null;
   if (!config?.company_name) own.tenantName = null;
   if (!config?.font_family) own.fontFamily = null;
+  own.logoWhiteOnDark = config?.logo_white_on_dark ?? null;
   const { source } = await resolveGlobal();
   const globalSource = source ? { id: source.id, name: source.name } : null;
   // The global editor shows the platform's own images, not the chosen client's
@@ -375,6 +384,7 @@ export const updateTheme = async (tenantId, payload) => {
   set('secondary_color', payload.secondaryColor, (v) => HEX_COLOR.test(v), 'secondaryColor must be a valid hex color');
   set('font_family', payload.fontFamily, (v) => ALLOWED_FONTS.includes(v), `fontFamily must be one of: ${ALLOWED_FONTS.join(', ')}`);
   set('logo_url', payload.logoUrl, isValidLogoUrl, 'logoUrl must be a valid https URL');
+  set('logo_white_on_dark', payload.logoWhiteOnDark, (v) => typeof v === 'boolean', 'logoWhiteOnDark must be true or false');
   for (const [key, [column, max]] of Object.entries(TEXT_FIELDS)) {
     set(column, payload[key], (v) => typeof v === 'string' && v.length <= max, `${key} must be at most ${max} characters`);
   }

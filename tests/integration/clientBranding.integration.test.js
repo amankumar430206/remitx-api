@@ -107,6 +107,21 @@ test('blank fields follow the global branding, and set ones override it', async 
   await put({ primaryColor: '#0f766e' });
 });
 
+test('the white dark-mode logo is on by default and can be turned off', async () => {
+  const put = (logoWhiteOnDark) => request(app).put(`/api/v1/admin/tenants/${client.id}/branding`)
+    .set(HEADER).set('Authorization', `Bearer ${token}`).send({ logoWhiteOnDark });
+
+  expect((await branding({ code: CODE })).logoWhiteOnDark).toBe(true);
+  expect((await put(false)).status).toBe(200);
+  expect((await branding({ code: CODE })).logoWhiteOnDark).toBe(false);
+  const own = async () => (await request(app).get(`/api/v1/admin/tenants/${client.id}/branding`)
+    .set(HEADER).set('Authorization', `Bearer ${token}`)).body.data.own.logoWhiteOnDark;
+  expect(await own()).toBe(false);
+  await put(null);
+  expect(await own()).toBeNull();
+  expect((await branding({ code: CODE })).logoWhiteOnDark).toBe(true);
+});
+
 test('a super admin can make a client\'s branding the global one, and undo it', async () => {
   const choose = (tenantId, auth = token) => request(app).put('/api/v1/admin/global-theme/source')
     .set(HEADER).set('Authorization', `Bearer ${auth}`).send({ tenantId });
