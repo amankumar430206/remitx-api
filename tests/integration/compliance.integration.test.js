@@ -210,6 +210,12 @@ describe('KYC application flow', () => {
     expect(res.body.data.status).toBe('submitted');
     expect(res.body.data.documents).toHaveLength(1);
     expect(res.body.data.documents[0].filename).toBe('passport.pdf');
+
+    const status = await request(app)
+      .get('/api/v1/compliance/kyc/status')
+      .set(TENANT_HEADER)
+      .set('Authorization', `Bearer ${pendingUserToken}`);
+    expect(status.body.data.kycStatus).toBe('submitted');
   });
 });
 
@@ -388,5 +394,17 @@ describe('Admin KYC reject flow', () => {
     const kycApp = await db('kyc_applications').where({ user_id: rejectUserId }).first();
     expect(kycApp.status).toBe('rejected');
     expect(kycApp.rejection_reason).toBe('Document unclear');
+  });
+
+  test('14. uploading again after rejection → user is back to submitted', async () => {
+    const res = await request(app)
+      .post('/api/v1/compliance/kyc/documents')
+      .set(TENANT_HEADER)
+      .set('Authorization', `Bearer ${rejectUserToken}`)
+      .attach('document', Buffer.from('fake-pdf-content'), { filename: 'passport-2.pdf', contentType: 'application/pdf' });
+
+    expect(res.status).toBe(200);
+    const after = await db('users').where({ id: rejectUserId }).first();
+    expect(after.kyc_status).toBe('submitted');
   });
 });

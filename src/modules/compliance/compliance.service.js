@@ -63,9 +63,16 @@ export const uploadKycDocument = async (userId, tenantId, file, docType, req) =>
   };
 
   const existing = Array.isArray(application.documents) ? application.documents : [];
-  const updated = await repo.updateKycByUser(userId, tenantId, {
-    documents: JSON.stringify([...existing, docEntry]),
-    status: 'submitted',
+  const updated = await db.transaction(async (trx) => {
+    // The user record drives the dashboard and admin counts, so it moves with the application
+    await trx('users')
+      .where({ id: userId, tenant_id: tenantId })
+      .update({ kyc_status: 'submitted', updated_at: new Date() });
+
+    return repo.updateKycByUser(userId, tenantId, {
+      documents: JSON.stringify([...existing, docEntry]),
+      status: 'submitted',
+    }, trx);
   });
 
   enqueueNotification('kyc.submitted', { userId, tenantId, applicationId: application.id });
