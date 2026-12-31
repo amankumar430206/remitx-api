@@ -1,5 +1,5 @@
 export const seed = async (knex) => {
-  const tenant = await knex('tenants').where({ slug: 'remitx' }).first();
+  const tenant = await knex('tenants').where({ slug: 'default' }).first();
   if (!tenant) throw new Error('Default tenant not found — run 01_default_tenant first');
 
   const existing = await knex('approval_rules').where({ tenant_id: tenant.id }).count('* as count').first();

@@ -135,7 +135,7 @@ const INHERITED_FIELDS = [
   'login_headline', 'login_message', 'login_highlights', 'support_email', 'terms_url', 'privacy_url',
 ];
 
-const PLATFORM_SLUG = 'remitx';
+const PLATFORM_SLUG = 'default';
 
 const codeOf = (client) =>
   (client && client.slug !== PLATFORM_SLUG ? client.brand_code ?? client.slug : null);

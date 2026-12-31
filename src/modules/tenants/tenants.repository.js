@@ -9,7 +9,7 @@ export const findTenantBySlug = async (slug, trx = db) =>
 // A client is a top-level workspace other than the platform. Its code is brand_code,
 // or the workspace ID when none is set.
 const clients = (trx) =>
-  trx('tenants').whereNull('parent_tenant_id').where('status', 'active').whereNot('slug', 'remitx');
+  trx('tenants').whereNull('parent_tenant_id').where('status', 'active').whereNot('slug', 'default');
 
 export const findClientByCode = async (code, trx = db) =>
   clients(trx)
@@ -76,7 +76,7 @@ export const upsertWebhookConfig = upsertThemeConfig;
 // Global (platform) theme config — the RemitX tenant's theme row.
 // Used as the fallback when a client tenant has no custom branding.
 export const findGlobalThemeConfig = async (trx = db) => {
-  const platform = await trx('tenants').where({ slug: 'remitx' }).first();
+  const platform = await trx('tenants').where({ slug: 'default' }).first();
   if (!platform) return null;
   return trx('tenant_theme_configs').where({ tenant_id: platform.id }).first();
 };

@@ -1,7 +1,7 @@
 import bcrypt from 'bcrypt';
 
 export const seed = async (knex) => {
-  const tenant = await knex('tenants').where({ slug: 'remitx' }).first();
+  const tenant = await knex('tenants').where({ slug: 'default' }).first();
   if (!tenant) throw new Error('Default tenant not found — run 01_default_tenant first');
 
   const existing = await knex('users').where({ email: 'admin@remitx.com', tenant_id: tenant.id }).first();

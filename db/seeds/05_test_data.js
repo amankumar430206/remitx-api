@@ -64,7 +64,7 @@ export const seed = async (knex) => {
   // 1.  TENANTS
   // ═══════════════════════════════════════════════════════════════════════════
 
-  const remitx = await knex('tenants').where({ slug: 'remitx' }).first()
+  const remitx = await knex('tenants').where({ slug: 'default' }).first()
 
   const [[acme], [globalpay], [sterling], [paybridge], [fintechv]] = await Promise.all([
     knex('tenants').insert({ slug: 'acme-corp',         name: 'Acme Corp',          status: 'active',    created_at: d(180) }).returning('*'),
@@ -655,7 +655,7 @@ export const seed = async (knex) => {
   console.log('═'.repeat(72))
   console.log('  TENANTS')
   console.log('  ─────────────────────────────────────────────────────────')
-  console.log('  remitx            active   (default workspace)')
+  console.log('  default           active   (default workspace — Horizon Payments)')
   console.log('  acme-corp         active')
   console.log('  globalpay         active')
   console.log('  sterling-money    suspended')

@@ -81,7 +81,7 @@ export const list = async ({ tenantId, userIds, status, search, from, to, curren
   // Data query — always has beneficiary join via BENE_JOIN
   const dataQuery = BENE_JOIN(trx('payments'));
   applyFilters(dataQuery);
-  dataQuery.orderBy('payments.created_at', 'desc');
+  dataQuery.orderBy('payments.updated_at', 'desc');
 
   // Count query — add bene join only when search needs it
   const countQuery = trx('payments');

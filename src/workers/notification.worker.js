@@ -61,7 +61,7 @@ const buildBody = (eventType, payload) => {
 // found there whichever workspace the event came from.
 const platformAdmins = () => db('users as u')
   .join('tenants as t', 't.id', 'u.tenant_id')
-  .where({ 't.slug': 'remitx', 'u.role': 'super_admin', 'u.status': 'active' })
+  .where({ 't.slug': 'default', 'u.role': 'super_admin', 'u.status': 'active' })
   .select('u.id', 'u.tenant_id');
 
 // Each recipient keeps their own workspace: their notification list is scoped to it

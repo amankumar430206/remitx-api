@@ -108,7 +108,7 @@ describe('login by email', () => {
 
 describe('signup', () => {
   test('reserved workspace IDs are refused', async () => {
-    for (const slug of ['admin', 'api', 'www', 'remitx']) {
+    for (const slug of ['admin', 'api', 'www', 'default']) {
       await expect(register({ slug })).rejects.toMatchObject({ code: 'CONFLICT' });
     }
   });

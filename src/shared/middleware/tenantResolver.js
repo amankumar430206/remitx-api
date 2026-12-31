@@ -18,7 +18,7 @@ export const tenantResolver = async (req, res, next) => {
   let slug = req.headers['x-tenant-slug'] || host.split('.')[0];
 
   if (!slug || slug === 'localhost' || slug.startsWith('127') || slug === 'remitx-api') {
-    slug = 'remitx';
+    slug = 'default';
   }
 
   const tenant = await db('tenants').where({ slug }).first();

@@ -156,17 +156,17 @@ export const resolveProviderForCorridor = async (tenantId, sourceCurrency, destC
 };
 
 // ─── Global (platform) corridor configs ──────────────────────────────────────
-// Uses the RemitX platform tenant (slug='remitx') as the global fallback store.
+// Uses the RemitX platform tenant (slug='default') as the global fallback store.
 
 export const getPlatformTenantId = async (trx = db) => {
-  const t = await trx('tenants').where({ slug: 'remitx' }).select('id').first();
+  const t = await trx('tenants').where({ slug: 'default' }).select('id').first();
   return t?.id ?? null;
 };
 
 export const getGlobalCorridorConfigs = async (trx = db) =>
   trx('provider_corridor_configs as p')
     .join('tenants as t', 't.id', '=', 'p.tenant_id')
-    .where({ 't.slug': 'remitx' })
+    .where({ 't.slug': 'default' })
     .select('p.*')
     .orderBy('p.priority', 'asc');
 
@@ -174,7 +174,7 @@ export const resolveGlobalProviderForCorridor = async (sourceCurrency, destCurre
   // 1. Exact match
   const exact = await trx('provider_corridor_configs as p')
     .join('tenants as t', 't.id', '=', 'p.tenant_id')
-    .where({ 't.slug': 'remitx', 'p.source_currency': sourceCurrency, 'p.dest_currency': destCurrency, 'p.is_active': true })
+    .where({ 't.slug': 'default', 'p.source_currency': sourceCurrency, 'p.dest_currency': destCurrency, 'p.is_active': true })
     .orderBy('p.priority', 'asc')
     .select('p.provider_name')
     .first();
@@ -183,7 +183,7 @@ export const resolveGlobalProviderForCorridor = async (sourceCurrency, destCurre
   // 2. Wildcard dest
   const wildcardDest = await trx('provider_corridor_configs as p')
     .join('tenants as t', 't.id', '=', 'p.tenant_id')
-    .where({ 't.slug': 'remitx', 'p.source_currency': sourceCurrency, 'p.is_active': true })
+    .where({ 't.slug': 'default', 'p.source_currency': sourceCurrency, 'p.is_active': true })
     .whereNull('p.dest_currency')
     .orderBy('p.priority', 'asc')
     .select('p.provider_name')
@@ -193,7 +193,7 @@ export const resolveGlobalProviderForCorridor = async (sourceCurrency, destCurre
   // 3. Any-to-any
   const anyToAny = await trx('provider_corridor_configs as p')
     .join('tenants as t', 't.id', '=', 'p.tenant_id')
-    .where({ 't.slug': 'remitx', 'p.is_active': true })
+    .where({ 't.slug': 'default', 'p.is_active': true })
     .whereNull('p.source_currency')
     .whereNull('p.dest_currency')
     .orderBy('p.priority', 'asc')

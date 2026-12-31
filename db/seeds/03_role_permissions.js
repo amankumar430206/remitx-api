@@ -37,7 +37,7 @@ const expandPermissions = (permissions) => {
 };
 
 export const seed = async (knex) => {
-  const tenant = await knex('tenants').where({ slug: 'remitx' }).first();
+  const tenant = await knex('tenants').where({ slug: 'default' }).first();
   if (!tenant) throw new Error('Default tenant not found — run 01_default_tenant first');
 
   for (const [role, def] of Object.entries(ROLE_DEFAULTS)) {

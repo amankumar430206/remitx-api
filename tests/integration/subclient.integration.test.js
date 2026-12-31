@@ -269,6 +269,18 @@ describe('POST /api/v1/tenants/sub-clients', () => {
     expect(res.body.data.user.parent_user_id).toBe(adminUserId);
     expect(res.body.data).toHaveProperty('inviteToken');
 
+    const perms = await db('role_permissions').where({ tenant_id: tenantId, role: 'subclient_user' });
+    expect(perms.length).toBeGreaterThan(0);
+
+    const duplicate = await request(app)
+      .post('/api/v1/tenants/sub-clients')
+      .set(TENANT_HEADER)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ email, role: 'subclient_user' });
+
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.error.code).toBe('CONFLICT');
+
     // Cleanup
     await db('users').where({ id: res.body.data.user.id }).delete().catch(() => {});
   });

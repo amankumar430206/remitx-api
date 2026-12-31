@@ -67,10 +67,10 @@ export const updateTenant = async (id, { brandCode, allowLinkedSignup, brandHost
   if ([brandCode, allowLinkedSignup, brandHosts].some((v) => v !== undefined)) {
     const current = await repo.findTenantById(id);
     if (!current) throw new AppError('NOT_FOUND', 'Tenant not found', 404);
-    if (current.slug === 'remitx' || current.parent_tenant_id) {
+    if (current.slug === 'default' || current.parent_tenant_id) {
       throw new AppError('VALIDATION_ERROR', 'Only a client workspace can have a code or linked signup', 400);
     }
-    if (brandCode && (brandCode === 'remitx' || await isCodeTaken(brandCode, id))) {
+    if (brandCode && (brandCode === 'default' || await isCodeTaken(brandCode, id))) {
       throw new AppError('CONFLICT', 'This code is already in use', 409);
     }
     if (brandHosts?.length && await isHostTaken(brandHosts, id)) {
