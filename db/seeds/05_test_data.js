@@ -1,4 +1,5 @@
 import bcrypt from 'bcrypt'
+import { nextAccountNumber } from '../../src/shared/utils/accountNumber.js'
 
 // ─── Investor-demo seed ───────────────────────────────────────────────────────
 // Every page has rich, realistic data covering all statuses and edge cases.
@@ -39,7 +40,8 @@ export const seed = async (knex) => {
   }
 
   const insertAccount = async (data) => {
-    const [a] = await knex('accounts').insert(data).returning('*')
+    const account_number = await nextAccountNumber(knex)
+    const [a] = await knex('accounts').insert({ account_number, ...data }).returning('*')
     return a
   }
 
@@ -116,12 +118,12 @@ export const seed = async (knex) => {
   // 3.  ACCOUNTS
   // ═══════════════════════════════════════════════════════════════════════════
 
-  const usdAcc  = await insertAccount({ tenant_id: remitx.id,   user_id: cadmin.id,   currency: 'USD', account_number: 'RX-USD-001', provider_name: 'manual', status: 'active' })
-  const gbpAcc  = await insertAccount({ tenant_id: remitx.id,   user_id: maker1.id,   currency: 'GBP', account_number: 'RX-GBP-001', provider_name: 'manual', status: 'active' })
-  const eurAcc  = await insertAccount({ tenant_id: remitx.id,   user_id: maker1.id,   currency: 'EUR', account_number: 'RX-EUR-001', provider_name: 'manual', status: 'active' })
-  const aedAcc  = await insertAccount({ tenant_id: remitx.id,   user_id: maker3.id,   currency: 'AED', account_number: 'RX-AED-001', provider_name: 'manual', status: 'active' })
-  const acmeAcc = await insertAccount({ tenant_id: acme.id,     user_id: acmeMaker.id,currency: 'USD', account_number: 'AC-USD-001', provider_name: 'manual', status: 'active' })
-  const gpAcc   = await insertAccount({ tenant_id: globalpay.id,user_id: gpMaker.id,  currency: 'USD', account_number: 'GP-USD-001', provider_name: 'manual', status: 'active' })
+  const usdAcc  = await insertAccount({ tenant_id: remitx.id,   user_id: cadmin.id,   currency: 'USD', provider_name: 'manual', status: 'active' })
+  const gbpAcc  = await insertAccount({ tenant_id: remitx.id,   user_id: maker1.id,   currency: 'GBP', provider_name: 'manual', status: 'active' })
+  const eurAcc  = await insertAccount({ tenant_id: remitx.id,   user_id: maker1.id,   currency: 'EUR', provider_name: 'manual', status: 'active' })
+  const aedAcc  = await insertAccount({ tenant_id: remitx.id,   user_id: maker3.id,   currency: 'AED', provider_name: 'manual', status: 'active' })
+  const acmeAcc = await insertAccount({ tenant_id: acme.id,     user_id: acmeMaker.id,currency: 'USD', provider_name: 'manual', status: 'active' })
+  const gpAcc   = await insertAccount({ tenant_id: globalpay.id,user_id: gpMaker.id,  currency: 'USD', provider_name: 'manual', status: 'active' })
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 4.  LEDGER — opening balances

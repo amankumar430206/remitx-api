@@ -1,4 +1,4 @@
-import { randomBytes } from 'crypto';
+import { nextAccountNumber } from '../../shared/utils/accountNumber.js';
 import { IPaymentProvider } from '../IPaymentProvider.js';
 import { config } from '../../config/index.js';
 import { applySpread } from '../../shared/utils/money.js';
@@ -46,7 +46,7 @@ export class ManualAdapter extends IPaymentProvider {
   // ─── Account ───────────────────────────────────────────────────────────────
 
   async createAccount({ currency, userId, tenantId }) {
-    const ref = `ACC-${randomBytes(4).toString('hex').toUpperCase()}`;
+    const ref = await nextAccountNumber();
     return {
       providerName: 'manual',
       providerAccountId: ref,

@@ -43,7 +43,7 @@ describe('POST /api/v1/accounts', () => {
     expect(res.body.data).toHaveProperty('id');
     expect(res.body.data.currency).toBe('USD');
     expect(res.body.data.provider_name).toBe('manual');
-    expect(res.body.data.account_number).toMatch(/^ACC-/);
+    expect(res.body.data.account_number).toMatch(/^ACC-\d{10}$/);
     expect(res.body.data.tenant_id).toBe(tenantId);
     expect(res.body.data.user_id).toBe(userId);
   });
