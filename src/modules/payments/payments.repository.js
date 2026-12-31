@@ -172,3 +172,13 @@ export const closeDraft = async ({ id, tenantId, userId, kind }, trx = db) => {
 
 export const deleteDraft = async (id, tenantId, userId, trx = db) =>
   trx('payment_drafts').where({ id, tenant_id: tenantId, user_id: userId }).whereNull('sent_at').delete();
+
+// Writes only if none is attached yet, so two uploads cannot both succeed
+export const attachReceipt = async (id, tenantId, fields) => {
+  const [row] = await db('payments')
+    .where({ id, tenant_id: tenantId })
+    .whereNull('receipt_stored_as')
+    .update({ ...fields, updated_at: new Date() })
+    .returning('*');
+  return row;
+};

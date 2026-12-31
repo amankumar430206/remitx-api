@@ -67,6 +67,21 @@ export const getOne = async (req, res) => {
   res.json({ success: true, data: payment, requestId: req.id });
 };
 
+export const uploadReceipt = async (req, res) => {
+  const data = await service.uploadReceipt(
+    { paymentId: req.params.id, userId: req.user.sub, tenantId: req.tenantId, file: req.file }, req,
+  );
+  res.json({ success: true, data, requestId: req.id });
+};
+
+export const receipt = async (req, res) => {
+  const tenantId = req.user.role === 'super_admin' ? null : req.tenantId;
+  const { filePath, mimetype } = await service.getReceipt(req.params.id, tenantId);
+  res.setHeader('Content-Type', mimetype);
+  res.setHeader('Content-Disposition', 'inline');
+  res.sendFile(filePath);
+};
+
 export const getFeePreview = async (req, res) => {
   const { from, to, amount } = req.query;
   if (!from || !to || !amount) {

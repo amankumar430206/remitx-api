@@ -1,3 +1,7 @@
+import path from 'path';
+import { existsSync } from 'fs';
+import { mkdir, writeFile } from 'fs/promises';
+import { detectReceiptType } from '../../shared/middleware/receiptUpload.js';
 import { randomBytes } from 'crypto';
 import db from '../../config/database.js';
 import { AppError } from '../../shared/errors/AppError.js';
@@ -383,4 +387,38 @@ export const consumeDraft = async (draft, trx) => {
 export const deleteDraft = async (id, tenantId, userId) => {
   const deleted = await repo.deleteDraft(id, tenantId, userId);
   if (!deleted) throw new AppError('NOT_FOUND', 'Draft not found', 404);
+};
+
+// ─── Receipt ──────────────────────────────────────────────────────────────────
+
+const receiptPath = (tenantId, storedAs) => path.join(process.cwd(), 'uploads', tenantId, 'payment-receipts', storedAs);
+
+// Only the sender attaches one, and only once: approvers must be able to trust what they saw
+export const uploadReceipt = async ({ paymentId, userId, tenantId, file }, req) => {
+  const type = detectReceiptType(file);
+  const payment = await repo.findById(paymentId, tenantId);
+  if (!payment || payment.user_id !== userId) throw new AppError('NOT_FOUND', 'Payment not found', 404);
+
+  const storedAs = `${randomBytes(16).toString('hex')}${type.ext}`;
+  await mkdir(path.dirname(receiptPath(tenantId, storedAs)), { recursive: true });
+  await writeFile(receiptPath(tenantId, storedAs), file.buffer);
+
+  const updated = await repo.attachReceipt(paymentId, tenantId, {
+    receipt_stored_as: storedAs,
+    receipt_filename: path.basename(file.originalname).slice(-255),
+    receipt_mimetype: type.mimetype,
+  });
+  if (!updated) throw new AppError('CONFLICT', 'This payment already has a receipt', 409);
+
+  writeAudit({ tenantId, actorId: userId, action: 'payment.receipt_uploaded', resourceType: 'payment', resourceId: paymentId, req });
+  return updated;
+};
+
+export const getReceipt = async (paymentId, tenantId) => {
+  const payment = await getPayment(paymentId, tenantId);
+  if (!payment.receipt_stored_as) throw new AppError('NOT_FOUND', 'Receipt not found', 404);
+
+  const filePath = receiptPath(payment.tenant_id, payment.receipt_stored_as);
+  if (!existsSync(filePath)) throw new AppError('NOT_FOUND', 'File not found on server', 404);
+  return { filePath, mimetype: payment.receipt_mimetype };
 };

@@ -4,6 +4,7 @@ import { mkdir, writeFile } from 'fs/promises';
 import path from 'path';
 import { notificationQueue } from '../../config/queues.js';
 import { AppError } from '../../shared/errors/AppError.js';
+import { detectReceiptType } from '../../shared/middleware/receiptUpload.js';
 import { writeAudit } from '../../shared/utils/audit.js';
 import { add, isGreaterThan } from '../../shared/utils/money.js';
 import { resolveFeeByCategory } from '../admin/index.js';
@@ -11,13 +12,6 @@ import { findActiveAccounts, provisionAccount } from '../accounts/index.js';
 import * as repo from './accountRequests.repository.js';
 
 const STALE_PROVISIONING_MS = 5 * 60 * 1000;
-
-// The stored type comes from the file's first bytes, not from its name or declared type
-const FILE_TYPES = [
-  { mimetype: 'image/png',       ext: '.png', magic: Buffer.from([0x89, 0x50, 0x4e, 0x47]) },
-  { mimetype: 'image/jpeg',      ext: '.jpg', magic: Buffer.from([0xff, 0xd8, 0xff]) },
-  { mimetype: 'application/pdf', ext: '.pdf', magic: Buffer.from('%PDF-') },
-];
 
 const notify = (eventType, payload) => {
   notificationQueue.add(eventType, payload, { attempts: 3 }).catch(() => {});
@@ -126,9 +120,7 @@ const getOwn = async (id, userId, tenantId) => {
 };
 
 export const uploadReceipt = async ({ id, userId, tenantId, file }, req) => {
-  if (!file) throw new AppError('VALIDATION_ERROR', 'No file uploaded', 400);
-  const type = FILE_TYPES.find((t) => file.buffer.subarray(0, t.magic.length).equals(t.magic));
-  if (!type) throw new AppError('VALIDATION_ERROR', 'Receipt must be a JPG, PNG or PDF file', 400);
+  const type = detectReceiptType(file);
 
   await getOwn(id, userId, tenantId);
 

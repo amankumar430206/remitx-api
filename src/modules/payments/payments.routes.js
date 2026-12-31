@@ -4,6 +4,7 @@ import { authorize } from '../../shared/middleware/authorize.js';
 import { kycGuard } from '../../shared/middleware/kycGuard.js';
 import { requireIdempotencyKey } from '../../shared/middleware/idempotency.js';
 import { validateUUID } from '../../shared/middleware/validateUUID.js';
+import { receiptUpload } from '../../shared/middleware/receiptUpload.js';
 import * as ctrl from './payments.controller.js';
 
 const router = Router();
@@ -39,6 +40,9 @@ router.put('/drafts/:id', authenticate, authorize('payments:create'), validateUU
 router.delete('/drafts/:id', authenticate, authorize('payments:create'), validateUUID('id'), ctrl.deleteDraft);
 
 router.get('/:id', authenticate, authorize('payments:create'), validateUUID('id'), ctrl.getOne);
+
+router.post('/:id/receipt', authenticate, authorize('payments:create'), validateUUID('id'), receiptUpload, ctrl.uploadReceipt);
+router.get('/:id/receipt', authenticate, authorize('payments:create'), validateUUID('id'), ctrl.receipt);
 
 router.put(
   '/:id/approve',
